@@ -4,9 +4,9 @@ import { useDefectTypeNames } from '../../../api/services/defectTypeNames'
 import React from 'react'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { EmptyState, SkeletonLayout } from '../../../components/ui/StateBlocks'
-import { ChevronRight, CircleAlert, CircleCheck } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { DefectItem } from './types'
-import { defectNotice, defectSeverity, defectStatus } from './defectPresentation'
+import { defectNotice, defectSeverity, defectStatus, fastTrackCardStatus } from './defectPresentation'
 import { DefectRepairProfiles } from '../repair-proposals/DefectRepairProfiles'
 import type { RepairPolicyView } from '../../../api/services/fastTrackService'
 import { fastTrackPending } from '../../../api/services/fastTrackJournal'
@@ -66,12 +66,9 @@ const DefectCard: React.FC<{
   onAction: () => void
   onSetDetail: () => void
 }> = ({ defect, index, isSupervisor, action, onAction, onSetDetail }) => {
-  const isEligible = defect.isFastTrackEligible
-  const missingReasons = defect.violationReason ? [defect.violationReason] : []
   const { names: typeNames } = useDefectTypeNames()
   const isCritical = defect.severity === 'CRITICAL'
   const shortDefectCode = defect.code ? defect.code.replace(/\s*·\s*FT.*$/, '') : ''
-  const isUnplannedNewDefect = !defect.itemId && (action?.kind === 'detail' || (isSupervisor && !defect.repairProfilesIncomplete))
   const hasAssignedInfo = Boolean(defect.assignedCrew?.trim()) || defect.crewReadState === 'forbidden' || defect.crewReadState === 'error'
   const showProfiles = Boolean(defect.repairProfilesIncomplete) || Boolean(defect.repairProfiles?.length)
 
@@ -127,7 +124,7 @@ const DefectCard: React.FC<{
           </div>
           <div className="min-w-0">
             <span className="text-[11px] text-[var(--text-muted)] block">Trạng thái</span>
-            <span className="font-semibold text-[var(--foreground)]">{defectStatus(defect.status)}</span>
+            <span className="font-semibold text-[var(--foreground)]">{!defect.itemId && ['OPEN', 'VERIFIED'].includes(defect.status.toUpperCase()) ? 'Chưa lập phương án' : fastTrackCardStatus(defect.status)}</span>
           </div>
         </div>
 
@@ -137,35 +134,9 @@ const DefectCard: React.FC<{
               isSupervisor={isSupervisor} incomplete={defect.repairProfilesIncomplete} hideCodes />
           </div>
         )}
-
-        {/* Trạng thái phương án / điều kiện xử lý nhanh */}
-        <div>
-          {isUnplannedNewDefect ? (
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)] bg-[var(--surface-subtle)] px-2.5 py-1 rounded-full border border-[var(--border)]">
-              <span>Chưa lập phương án</span>
-            </div>
-          ) : isEligible ? (
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 px-2.5 py-1 rounded-full border border-emerald-500/25">
-              <CircleCheck aria-hidden size={13} className="shrink-0" />
-              <span>{isSupervisor ? 'Đủ điều kiện xử lý nhanh' : 'Đủ điều kiện thi công'}</span>
-            </div>
-          ) : (
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--danger)] bg-rose-500/12 px-2.5 py-1 rounded-full border border-rose-500/25">
-                <CircleAlert aria-hidden size={13} className="shrink-0" />
-                <span>Chưa đủ căn cứ thi công</span>
-              </div>
-              {missingReasons.length > 0 && (
-                <p className="text-[11px] text-[var(--danger)] leading-snug whitespace-pre-line">
-                  {defectNotice(missingReasons.join('; '))}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
       </div>
 
-      {action?.reason && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{action.reason}</p>}
+      {action?.reason && <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">{defectNotice(action.reason, 'read')}</p>}
       {action?.kind && (
         <ArcButton
           type="button"
@@ -188,11 +159,6 @@ const DefectCard: React.FC<{
             </div>
           ) : (
             <span className="text-[var(--text-muted)]">Chưa phân công</span>
-          )}
-          {defect.fieldTaskCode && (
-            <div className="text-[10px] font-mono text-[var(--text-muted)] truncate">
-              Nhiệm vụ: {defect.fieldTaskCode}
-            </div>
           )}
         </div>
         <ArcButton

@@ -44,6 +44,12 @@ export const defectStatus = (value?: string | null) => ({
 } as Record<string, string>)[String(value || '').toUpperCase()] || 'Chưa có thông tin'
 
 
+export const fastTrackCardStatus = (value?: string | null) => ({
+  READYTOASSIGN: 'Chờ PM giao việc', ASSIGNED: 'Đã giao Crew', INPROGRESS: 'Đang thực hiện',
+  SUBMITTED: 'Chờ thẩm định', REVIEWED: 'Chờ nghiệm thu', CONFIRMED: 'Đã nghiệm thu',
+} as Record<string, string>)[String(value || '').toUpperCase()] || defectStatus(value)
+
+
 export const fastTrackTypeName = (code: string | null | undefined, names: Record<string, string>) => {
   const label = code ? names[code]?.trim() : undefined
   const translated: Record<string, string> = {

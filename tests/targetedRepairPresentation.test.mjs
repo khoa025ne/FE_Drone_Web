@@ -63,3 +63,55 @@ test('v1 repair pending restores human-only textarea without changing body or id
  assert.equal(restore(journal.body),'Dat bien bao')
  assert.equal(JSON.stringify(journal),before)
 })
+
+test('Fast Track cards show workflow progress, not execution eligibility', () => {
+  const stages = {
+    ReadyToAssign: 'Chờ PM giao việc', Assigned: 'Đã giao Crew', InProgress: 'Đang thực hiện',
+    Submitted: 'Chờ thẩm định', Reviewed: 'Chờ nghiệm thu', Confirmed: 'Đã nghiệm thu',
+    CorrectionRequired: 'Cần hiệu chỉnh', Cancelled: 'Đã hủy',
+  }
+  for (const [status, label] of Object.entries(stages)) {
+    assert.equal(presentation.fastTrackCardStatus(status), label)
+  }
+  for (const status of ['OPEN', 'ReadyToAssign', 'Assigned', 'UNKNOWN']) {
+    assert.doesNotMatch(presentation.fastTrackCardStatus(status), /độ phủ|thi công/)
+  }
+})
+
+const React = (await import('react')).default
+const { renderToStaticMarkup } = await import('react-dom/server')
+const { ChevronRight } = await import('lucide-react')
+const codes = await load('src/utils/shortDisplayCodes.ts')
+const tableSource = await readFile(new URL('../src/pages/(pm)/fast-track/DispatchTable.tsx', import.meta.url), 'utf8')
+const tableCode = (await transform(tableSource.replace(/^import .*$/gm, ''), { loader: 'tsx', format: 'cjs' })).code
+const tableModule = { exports: {} }
+const tableDeps = {
+  React, ...presentation, ...codes, ChevronRight,
+  ArcButton: ({ children, onClick, ...props }) => React.createElement('button', { onClick, title: props.title }, children),
+  useDefectTypeNames: () => ({ names: { pothole: 'Ổ gà' } }),
+  DefectRepairProfiles: () => React.createElement('a', { href: '/pm/repair-proposals?packageId=package' }, 'Mở gói sửa chữa'),
+  fastTrackPending: () => null, dispatchPreparation: () => ({ label: 'Lập phương án sửa nhanh' }),
+}
+new Function('module', ...Object.keys(tableDeps), tableCode)(tableModule, ...Object.values(tableDeps))
+const assignedCard = { id: 'item', defectId: 'defect', code: 'DEF-e9372f99', projectId: 'project', itemId: 'item', packageId: 'package', status: 'Assigned', severity: 'HIGH', defectTypeCode: 'pothole', assignedCrewId: 'crew', assignedCrew: 'Đội hiện trường', crewReadState: 'ready', fieldTaskCode: 'FIELD-0123456789abcdef0123456789abcdef', repairProfiles: [{}], isFastTrackEligible: false, eligibilityKnown: true }
+const renderCard = (row, isSupervisor = false) => renderToStaticMarkup(React.createElement(tableModule.exports.DispatchTable, { filteredDefects: [row], dispatchPolicies: [], policyError: '', isSupervisor }))
+
+test('assigned PM/Supervisor cards hide technical execution warnings and duplicate task code, preserve details/package/task actions', () => {
+  for (const isSupervisor of [false, true]) {
+    const html = renderCard({ ...assignedCard, violationReason: 'ASSESSMENT_REQUIRED; CURRENT_EXECUTION_AUTHORITY_DENIED; FIRST_START_NOT_VERIFIED' }, isSupervisor)
+    assert.match(html, /Đã giao Crew/)
+    assert.match(html, /Đội hiện trường/)
+    assert.match(html, /Mở gói sửa chữa/)
+    assert.match(html, /Chi tiết/)
+    assert.doesNotMatch(html, /Chưa đủ căn cứ|Chưa đánh giá|Chưa xác minh|Nhiệm vụ:|FIELD-0123456789abcdef0123456789abcdef<|ASSESSMENT_REQUIRED|chờ SUP/i)
+    assert.equal(html.includes('Xem nhiệm vụ'), !isSupervisor)
+    assert.doesNotMatch(html, /Giao việc/)
+  }
+})
+test('cards do not infer coverage waiting from missing mapping and retain actual action errors', () => {
+  const html = renderCard({ ...assignedCard, status: 'ReadyToAssign', canAssign: true, checklistVersion: 'v', violationReason: 'COVERAGE_MAPPING_UNKNOWN' })
+  assert.match(html, /Chờ PM giao việc/)
+  assert.doesNotMatch(html, /chờ SUP|Chưa có xác nhận độ phủ|Chưa đủ căn cứ/i)
+  const error = renderCard({ ...assignedCard, assignedCrewId: undefined, assignedCrew: undefined, crewReadState: 'error' })
+  assert.match(error, /Không đọc được dữ liệu giao việc/)
+})
