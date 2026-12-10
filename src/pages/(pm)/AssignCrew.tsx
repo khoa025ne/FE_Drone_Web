@@ -1,3 +1,4 @@
+import { RepairLocationPanel } from './repair-proposals/RepairLocationPanel'
 import { shortDisplayCode, shortDisplayCodes } from '../../utils/shortDisplayCodes'
 import { CopyButton } from '../../components/arc/copy-button/copy-button'
 import React, { useEffect, useRef, useState } from 'react'
@@ -386,6 +387,7 @@ export const AssignCrew: React.FC = () => {
                 {src.status === 'ready' && src.issues.length > 0 && <p className="text-[11px] text-amber-700 mt-1">{src.issues.join(' · ')}</p>}
               </div>
 
+              {selected?.obligationId && chosenSource && <div className="sm:col-span-2"><RepairLocationPanel projectId={selected.projectId} itemId={selected.itemId} obligationId={selected.obligationId} pins={{...chosenSource.pins,routeVersionId:chosenSource.routeVersionId}} human={safetyNotes.trim()} /></div>}
               <div className="min-w-0 sm:col-span-2">
                 <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
                   Biện Pháp Đảm Bảo An Toàn Giao Thông

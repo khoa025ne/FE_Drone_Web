@@ -21,5 +21,5 @@ export async function readProposalMapContext(projectId: string, defectId: string
   if (segmentSetId && published?.id !== segmentSetId) throw new Error('Bộ phân đoạn đang chọn chưa công bố hoặc không thuộc tuyến của khiếm khuyết.')
   const set = published ? (await segmentSetService.read(pins, published.id, signal)).data : null
   if (set && set.status !== 'PUBLISHED') throw new Error('Bộ phân đoạn đã thay đổi trạng thái. Hãy mở lại bản đồ.')
-  return { road, geometry, segments: set?.segments ?? [], containing: set?.segments.find(s => s.id === defect.segmentId) }
+  return { road, geometry, segmentSetId: set?.id ?? null, segments: set?.segments ?? [], containing: set?.segments.find(s => s.id === defect.segmentId) }
 }

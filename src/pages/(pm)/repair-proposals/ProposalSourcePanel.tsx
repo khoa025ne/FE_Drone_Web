@@ -1,3 +1,4 @@
+import { chainageAtOffset, chainageReference } from '../../../utils/proposalMapChainage'
 import { shortDisplayCodes } from '../../../utils/shortDisplayCodes'
 import { fieldTaskCodeLabel, fieldTaskStatusLabel } from '../../../api/services/fieldTaskService'
 import React, { useCallback, useEffect, useState } from 'react'
@@ -16,6 +17,7 @@ const NONE = 'Chưa có dữ liệu'
 type Section<T> = { status: 'loading' | 'ready' | 'error'; data?: T; error?: string }
 interface DefectFacts { id: string; defectTypeCode?: string | null; status?: string | null; severity?: string | null; segmentId?: string | null; roadSectionVersionId?: string | null; geometry?: { srid?: number; wkt?: string | null } | null }
 interface TaskFacts {
+  stationMeters?: number; confirmedLocation?: boolean
   taskCode?: string | null
   id: string; status?: string | null; mode?: string | null; requiredMeasurementType?: number; measurementScope?: string | null
   latestSubmissionId?: string | null; submission?: { id: string; revision: number; readiness?: string | null; measurements: FieldMeasurement[]; observedChainageMeters?: number | null } | null
@@ -72,6 +74,7 @@ export const ProposalSourcePanel: React.FC<{ projectId: string; defectId: string
         if (signal.aborted) return
         const read = await fieldTaskReadService.read(projectId, t.id, signal)
         const task = read.task as unknown as TaskFacts & { latestSubmissionId?: string | null }
+        if (read.task.projectId !== projectId || read.task.defectId !== defectId) throw new Error('Nhiệm vụ đo không khớp khiếm khuyết.')
         const sub = read.submission
         const reviews = read.history.details?.reviews
         const reviewHistory = Array.isArray(reviews) ? reviews : undefined
@@ -79,14 +82,27 @@ export const ProposalSourcePanel: React.FC<{ projectId: string; defectId: string
           ? reviewHistory?.filter(review => review.submissionId === sub.id)
             .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt)).at(-1)
           : undefined
-        facts.push({
+        let stationMeters: number | undefined
+        const confirmedLocation = submissionReview?.decision === 'CONFIRM'
+        if (sub && sub.taskId === read.task.id && sub.id === read.task.latestSubmissionId && typeof sub.locationProof?.observedChainageMeters === 'number') {
+          try {
+            const roads = await triageGeometryService.routes(projectId, signal)
+            const road = roads.find(r => r.currentVersionId === read.task.routeVersionId)
+            const currentDefect = (await apiClient.get<DefectFacts>(`/projects/${projectId}/defects/${defectId}`, {signal})).data
+            if (road && currentDefect.roadSectionVersionId === read.task.routeVersionId) {
+              const geometry = (await apiClient.get(`/projects/${projectId}/road-sections/${road.roadSectionId}/versions/${read.task.routeVersionId}/geometry`, {signal})).data
+              if (geometry.projectId===projectId && geometry.routeVersionId===read.task.routeVersionId && (geometry.crsProfileRevisionId ?? null)===(read.task.crsProfileRevisionId ?? null)) stationMeters=chainageAtOffset(chainageReference(geometry),sub.locationProof.observedChainageMeters).stationMeters
+            }
+          } catch { /* Keep the sourced offset visible if station conversion is unavailable. */ }
+        }
+        facts.push({stationMeters,confirmedLocation,
           id: t.id, taskCode: read.task.taskCode, status: task.status, mode: task.mode, requiredMeasurementType: task.requiredMeasurementType, measurementScope: task.measurementScope, latestSubmissionId: task.latestSubmissionId,
           submission: sub ? { id: sub.id, revision: sub.revision, readiness: sub.readiness, measurements: sub.measurements ?? [], observedChainageMeters: sub.locationProof === null ? null : sub.locationProof?.observedChainageMeters } : null,
           reviews: read.history.events.filter((ev) => /REVIEW/i.test(ev.kind)).map((ev) => ({ kind: ev.kind, reason: ev.reason, at: ev.occurredAt })),
           submissionReview, reviewHistory,
         })
       }
-      if (!signal.aborted) setTasks({ status: 'ready', data: facts })
+      if (!signal.aborted) setTasks({ status: 'ready', data: facts.sort((a,b)=>Number(!!b.confirmedLocation)-Number(!!a.confirmedLocation)) })
     } catch (e) { if (!signal.aborted) setTasks({ status: 'error', error: exportError(e) }) }
   }, [projectId, defectId, fastTrackUi])
 
@@ -149,7 +165,8 @@ export const ProposalSourcePanel: React.FC<{ projectId: string; defectId: string
               {row('Nhiệm vụ', [(t.taskCode && taskCodeLabels.get(t.taskCode)) || fieldTaskCodeLabel(t.taskCode), t.mode === 'CONDITIONAL_FT' ? 'Xử lý nhanh có điều kiện' : t.mode === 'NORMAL' ? 'Thông thường' : t.mode ? defectStatus(t.mode) : 'Nhiệm vụ hiện trường', fieldTaskStatusLabel(t.status)].filter(Boolean).join(' · '))}
               {typeof t.requiredMeasurementType === 'number' && row('Loại đo yêu cầu', FIELD_MEASUREMENT_TYPES.find(m => m.code === t.requiredMeasurementType)?.label || none)}
               {assignedChainage && row('Lý trình giao trong nhiệm vụ', assignedChainage)}
-              {typeof observedChainage === 'number' && Number.isFinite(observedChainage) && row('Lý trình đo trong bản nộp', `${observedChainage} m`)}
+              {typeof observedChainage === 'number' && Number.isFinite(observedChainage) && row('Khoảng dọc từ đầu tuyến Crew khai báo', `${observedChainage} m`)}
+              {typeof t.stationMeters==='number' && row(t.confirmedLocation ? 'Lý trình từ số đo đã được duyệt' : 'Lý trình từ vị trí Crew khai báo', `${t.stationMeters} m`)}
               {row('Bản nộp', t.submission ? `Phiên bản ${t.submission.revision}${t.submission.readiness ? ' · ' + defectStatus(t.submission.readiness) : ''}` : 'Chưa nộp kết quả đo')}
               {!!known.length && row('Giá trị đo', known.map((m) => `${(FIELD_MEASUREMENT_TYPES.find(t => t.enumName === m.type)?.label || none)}: ${m.value} ${m.unit || ''}`.trim()).join('; '))}
               {!fastTrackUi && t.submissionReview && row('Kết quả duyệt bản nộp', [defectStatus(t.submissionReview.decision), t.submissionReview.reason].filter(Boolean).join(' — '))}

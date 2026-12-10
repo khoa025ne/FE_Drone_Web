@@ -466,7 +466,7 @@ type RepairAttempt = {
   startedAt?: string | null; finishedAt?: string | null; timeProvenance?: string | null; unperformedReason?: string | null
 }
 type RepairLineageHistory = {
-  item: { id: string; projectId: string; currentBinding?: { taskId: string; assignmentId: string } | null; executionTime?: RepairExecutionTime | null }
+  item: { id: string; projectId: string; currentBinding?: { id?: string; taskId: string; assignmentId: string } | null; executionTime?: RepairExecutionTime | null }
   attempts?: RepairAttempt[] | null
   taskBindings?: Array<{ taskId: string }> | null
   intakeSubmissions?: Array<{ submissionId: string; taskId?: string | null; attemptId?: string | null; effective: boolean }> | null

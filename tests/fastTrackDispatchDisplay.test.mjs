@@ -13,6 +13,7 @@ let sources
 let state
 let draft
 const dependencies = {
+  RepairLocationPanel: () => null,
   React, useState: initial => React.useState(state++ === 5 ? sources : initial),
   useEffect: React.useEffect, localStorage: { getItem: () => JSON.stringify(draft) },
   fastTrackStorage: () => '', fastTrackPending: () => null,

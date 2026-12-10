@@ -1,3 +1,4 @@
+import { RepairLocationPanel } from '../repair-proposals/RepairLocationPanel'
 import { fastTrackCrewName } from './defectPresentation'
 import { fieldTimeInput, parseFieldDueAt } from '../../../utils/fieldDueAt'
 import React, { useState, useEffect } from 'react'
@@ -242,6 +243,7 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
                 </select>
               </label>
             })}
+            {source && !pending && selectedItems.map(row=><div className="col-span-2" key={row.itemId}><RepairLocationPanel projectId={projectId} itemId={row.itemId!} obligationId={row.obligationId!} pins={{...source.pins,routeVersionId:source.routeVersionId}} human={dispatchNotes} /></div>)}
             <label className="col-span-2">Hạn hoàn thành (UTC+07:00) *<input ref={deadlineRef} aria-label="Hạn hoàn thành giao việc" required type="datetime-local" value={fieldTimeInput(task.dueAt)} aria-invalid={!!dueError} aria-describedby={dueError ? 'fast-track-due-error' : undefined} onChange={e=>{update('dueAt',e.target.value);setDeadlineError('')}} disabled={!!pending} className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"/>{dueError && <small id="fast-track-due-error" role="alert" className="mt-1 block text-[var(--danger)]">{dueError}</small>}</label>
             <label className="col-span-2">
               <span className="flex items-center justify-between gap-2">

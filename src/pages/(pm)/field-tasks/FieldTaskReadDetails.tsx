@@ -1,3 +1,4 @@
+import { TaskLocationSummary } from './TaskLocationSummary'
 import { CopyButton } from '../../../components/arc/copy-button/copy-button'
 import { fieldTaskCodeLabel, fieldTaskStatusLabel } from '../../../api/services/fieldTaskService'
 import {fieldReviewCommands,FieldSubmissionNotReady,type FieldReviewInput} from '../../../api/services/fieldReviewCommands'
@@ -341,7 +342,7 @@ export function FieldTaskReadDetails({projectId,taskId,taskCodeLabels,onReviewed
       <Icon name="expand_more" size={16} className="group-open/history:rotate-180" />
      </span>
     </summary>
-    {current.task.instructions&&<p>Chỉ dẫn: {current.task.instructions}</p>}
+    <TaskLocationSummary task={current.task} submission={current.submission} itemId={rb?.projectId===projectId && rb.taskId===taskId ? rb.itemId : null} />
     {fieldGps(current.task.defectTarget)&&<p>Vị trí khiếm khuyết từ hồ sơ nhiệm vụ: {fieldGps(current.task.defectTarget)}</p>}
 
     <p className="font-semibold">Lịch sử phân công và xử lý</p>

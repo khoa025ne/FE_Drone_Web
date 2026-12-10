@@ -108,3 +108,15 @@ test('station map labels format display only without rounding meters or altering
   assert.equal(stationKmLabel(200),'Km 0+200')
   assert.equal(stationKmLabel(1271.999),'Km 1+271')
 })
+
+test('observed offsets convert on nonlinear calibration and actual origin at both endpoints', () => {
+  const g=geometry(); g.chainageCalibration.controls[2].stationMeters=1140
+  const ref=chainageReference(g)
+  for(const [offset,station] of [[0,1000],[25,1050],[70,1110],[100,1140]]) {
+    assert.equal(module.exports.chainageAtOffset(ref,offset).stationMeters,station)
+    assert.equal(module.exports.chainageAtStation(ref,station).geometricOffsetMeters,offset)
+  }
+  g.chainageCalibration=null;g.stationOriginMeters=1
+  assert.equal(module.exports.chainageAtOffset(chainageReference(g),100).stationMeters,101)
+  assert.throws(()=>module.exports.chainageAtOffset(ref,101))
+})

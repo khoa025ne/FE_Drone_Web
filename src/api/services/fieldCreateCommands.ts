@@ -1,3 +1,5 @@
+import {serializeTaskLocation,parseTaskLocation,type ProposedLocation} from '../../utils/taskLocationInstructions'
+import {chainageReference,chainageAtStation} from '../../utils/proposalMapChainage'
 import {apiClient} from '../client'
 import {useAuthStore} from '../../store/authStore'
 import {RoleCode} from '../../types/enums'
@@ -13,7 +15,7 @@ import {formatFieldDueAt,parseFieldDueAt} from '../../utils/fieldDueAt'
 // Lỗi nhập liệu do FE tự kiểm (KHÁC lỗi máy chủ/CSDL): UI hiển thị theo trường, không gán cho máy chủ.
 export class FieldInputError extends Error{constructor(message:string){super(message);this.name='FieldInputError'}}
 export interface FieldDefectOption {id:string;code:string;project_id:string;defect_type:string;severity:string|null;status:string;version:string;route_version_id:string}
-export interface FieldCreateChoice {defectId:string;defectVersion:string;assignedToUserId:string;requiredMeasurementType:number;measurementScope?:string;instructions:string;dueAt:string;routeVersionId?:string;pins?:TriageGeometryPins}
+export interface FieldCreateChoice {defectId:string;defectVersion:string;assignedToUserId:string;requiredMeasurementType:number;measurementScope?:string;instructions:string;proposedLocation?:ProposedLocation;dueAt:string;routeVersionId?:string;pins?:TriageGeometryPins}
 interface Intent {projectId:string;input:FieldCreateChoice;body:{defectId:string;defectVersion:string;routeVersionId:string;segmentSetId?:string;crsProfileRevisionId?:string|null;purpose:string;requiredMeasurementType:number;measurementScope:string;instructions:string;assignedToUserId:string;dueAt:string;sourceKind:string;surveyId?:string};key:string;received?:boolean;receipt?:FieldTaskDetail}
 const busy=new Set<string>(),journal=(p:string)=>`rg_field_create_${useAuthStore.getState().user?.id}_${p}`
 function actor(){const s=useAuthStore.getState();if(s.user?.role!==RoleCode.PROJECT_MANAGER)throw new Error('Chỉ PM được tạo FIELD từ Defect đã ghi nhận.');return `${s.authEpoch}:${s.user.id}`}
@@ -81,7 +83,17 @@ export const fieldCreateCommands={
     const route=(await apiClient.get(`/projects/${project}/road-sections/${road.roadSectionId}/versions/${routeVersionId}/geometry`)).data;active(s)
     if(route?.projectId!==project||route.roadSectionId!==road.roadSectionId||route.routeVersionId!==routeVersionId||!Object.prototype.hasOwnProperty.call(route,'crsProfileRevisionId')||route.crsProfileRevisionId!==null&&(typeof route.crsProfileRevisionId!=='string'||!route.crsProfileRevisionId))throw new Error('GET tuyến thiếu hoặc sai reference CRS; chưa tạo FIELD.')
     if(input.pins){const sets=await triageGeometryService.sets(project,road);active(s);if(!sets.some(r=>r.id===input.pins!.segmentSetId))throw new Error('Bộ phân đoạn không còn PUBLISHED.');const geometry=await triageGeometryService.package(project,road,input.pins.segmentSetId);active(s);if(geometry.geometryVersion!==input.pins.geometryVersion)throw new Error('Hash package đã thay đổi; chọn lại phạm vi trước khi tạo FIELD.')}
-    const instructions=[input.measurementScope?.trim(),input.instructions.trim()].filter(Boolean).join('\n')
+    if (input.proposedLocation) {
+      if (input.proposedLocation.segmentSequence !== null) {
+        if (!input.pins?.segmentSetId) throw new FieldInputError('Phân đoạn đề xuất chưa ghim vào nhiệm vụ. Chọn lại vị trí sau khi chọn bộ phân đoạn.')
+        const snapshot = await triageGeometryService.package(project,road,input.pins.segmentSetId); active(s)
+        const matches = snapshot.segments?.filter(segment => typeof segment.startStationMeters === 'number' && typeof segment.endStationMeters === 'number' && input.proposedLocation!.stationMeters >= segment.startStationMeters && input.proposedLocation!.stationMeters <= segment.endStationMeters) ?? []
+        if (matches.length !== 1 || matches[0].sequence !== input.proposedLocation.segmentSequence) throw new FieldInputError('Phân đoạn đề xuất đã thay đổi. Chọn lại vị trí trên bản đồ.')
+      }
+      const selected = chainageAtStation(chainageReference(route), input.proposedLocation.stationMeters)
+      if (Math.abs(selected.geometricOffsetMeters-input.proposedLocation.geometricOffsetMeters) > 1e-8) throw new FieldInputError('Vị trí đã chọn không còn khớp tuyến. Hãy chọn lại trên bản đồ.')
+    }
+    const instructions=serializeTaskLocation(input.proposedLocation ?? null,[input.measurementScope?.trim(),input.instructions.trim()].filter(Boolean).join('\n'))
     if(instructions.length>1000)throw new FieldInputError('Ghi chú chỉ dẫn vượt quá 1000 ký tự.')
     c={projectId:project,input:JSON.parse(JSON.stringify(input)),body:{defectId:input.defectId,defectVersion:input.defectVersion,routeVersionId:routeVersionId!,...(input.pins?{segmentSetId:input.pins.segmentSetId}:{}),crsProfileRevisionId:route.crsProfileRevisionId,purpose:'PRE_MEASUREMENT',requiredMeasurementType:input.requiredMeasurementType,measurementScope:'{}',instructions,assignedToUserId:input.assignedToUserId,dueAt:formatFieldDueAt(input.dueAt),...source},key:crypto.randomUUID()};sessionStorage.setItem(k,JSON.stringify(c))
    }
@@ -89,7 +101,7 @@ export const fieldCreateCommands={
    if(!c.received){let scope:unknown;try{scope=JSON.parse(c.body.measurementScope)}catch{throw new Error('Journal cũ chứa measurementScope không hợp lệ; giữ nguyên body/key để đối chiếu, không POST lại.')};if(!scope||typeof scope!=='object'||Array.isArray(scope))throw new Error('Journal cũ không chứa scope object; giữ nguyên body/key để đối chiếu.')}
    if(!c.received){const r=await apiClient.post(`/projects/${project}/field-inspection-tasks`,c.body,{headers:{'Idempotency-Key':c.key},transformRequest:[(body:unknown)=>{active(s);return JSON.stringify(body)}]});active(s);c.received=true;c.receipt=r.data;sessionStorage.setItem(k,JSON.stringify(c))}
    const receipt=c.receipt;if(!receipt?.id||receipt.projectId!==project||receipt.defectId!==input.defectId||receipt.assignedToUserId!==input.assignedToUserId||receipt.routeVersionId!==c.body.routeVersionId||(receipt.segmentSetId??null)!==(c.body.segmentSetId??null)||(receipt.crsProfileRevisionId??null)!==(c.body.crsProfileRevisionId??null)||receipt.requiredMeasurementType!==input.requiredMeasurementType||Date.parse(receipt.dueAt||'')!==Date.parse(c.body.dueAt)||!receipt.version)throw new Error('Receipt tạo FIELD sai reference; giữ receipt để đối chiếu GET.')
-   const task=await fieldTaskReadService.detail(project,receipt.id);active(s);if(task.defectId!==receipt.defectId||task.assignedToUserId!==receipt.assignedToUserId||task.version!==receipt.version||task.routeVersionId!==receipt.routeVersionId||(task.segmentSetId??null)!==(receipt.segmentSetId??null)||(task.crsProfileRevisionId??null)!==(receipt.crsProfileRevisionId??null)||task.requiredMeasurementType!==receipt.requiredMeasurementType)throw new Error('GET FIELD chưa khớp receipt; chỉ đọc lại, không POST mới.');sessionStorage.removeItem(k);return task
+   const task=await fieldTaskReadService.detail(project,receipt.id);active(s);if(task.defectId!==receipt.defectId||task.assignedToUserId!==receipt.assignedToUserId||task.version!==receipt.version||task.routeVersionId!==receipt.routeVersionId||(task.segmentSetId??null)!==(receipt.segmentSetId??null)||(task.crsProfileRevisionId??null)!==(receipt.crsProfileRevisionId??null)||task.requiredMeasurementType!==receipt.requiredMeasurementType)throw new Error('GET FIELD chưa khớp receipt; chỉ đọc lại, không POST mới.');if(parseTaskLocation(c.body.instructions,'MEASURE_ONLY').location && task.instructions!==c.body.instructions)throw new Error('Chỉ dẫn vị trí đọc lại không khớp; giữ receipt để đối chiếu.');sessionStorage.removeItem(k);return task
   }catch(error){
    active(s)
    if(c && !c.received && dueAtValidationMessage(error))sessionStorage.removeItem(k)

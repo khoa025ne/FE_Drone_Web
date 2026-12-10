@@ -1,3 +1,5 @@
+import { readRepairLocation } from './repairLocationInstructions'
+import { serializeTaskLocation, parseTaskLocation } from '../../utils/taskLocationInstructions'
 import { apiClient } from '../client'
 import { surveyService, type AiCandidateFactsDto } from './surveyService'
 import { aiApiErrorText } from './aiRunDetailService'
@@ -111,7 +113,7 @@ type NormalAssignmentScope = Pick<AssignableRepairItem, 'projectId' | 'packageId
 type NormalAssignmentReceipt = { itemId: string; obligationId: string; taskId: string; assignmentId: string }
 type NormalAssignmentCommand = NormalAssignmentScope & {
   key: string; version: string; crewName: string; obligationId: string
-  body: { task: { defectId: string; assignedToUserId: string }; reason: string }
+  body: { task: { defectId: string; assignedToUserId: string; instructions?:string; routeVersionId?:string; segmentSetId?:string|null }; reason: string }
   receipt?: NormalAssignmentReceipt
 }
 const normalAssignmentsInFlight = new Set<string>()
@@ -187,13 +189,14 @@ async function finishNormalAssignment(command: NormalAssignmentCommand, storage:
     item.currentBinding?.taskId !== taskId || item.currentBinding.assignmentId !== assignmentId) {
     throw new Error('Hạng mục đọc lại chưa khớp với nhiệm vụ đã giao.')
   }
-  const { data: task } = await apiClient.get<{ id: string; projectId: string; defectId: string; assignmentId: string; assignedToUserId: string }>(
+  const { data: task } = await apiClient.get<{ id: string; projectId: string; defectId: string; assignmentId: string; assignedToUserId: string; instructions?:string; routeVersionId?:string; segmentSetId?:string|null }>(
     `/projects/${command.projectId}/field-inspection-tasks/${taskId}`)
   active()
   if (task?.id !== taskId || task.projectId !== command.projectId || task.defectId !== item.defectId ||
     task.assignmentId !== assignmentId || task.assignedToUserId !== command.body.task.assignedToUserId) {
     throw new Error('Nhiệm vụ hoặc người thực hiện đọc lại chưa khớp với lệnh giao việc.')
   }
+  if (parseTaskLocation(command.body.task.instructions ?? '', 'NORMAL').location && (task.instructions !== command.body.task.instructions || task.routeVersionId !== command.body.task.routeVersionId || (task.segmentSetId ?? null) !== (command.body.task.segmentSetId ?? null))) throw new Error('Chỉ dẫn vị trí đọc lại chưa khớp lệnh đã giao. Giữ receipt để đối chiếu.')
   sessionStorage.removeItem(storage)
   return { taskId, itemState: item.state, taskAssignee: task.assignedToUserId }
 }
@@ -672,6 +675,9 @@ export const repairService = {
       }
       const due = parseFieldDueAt(input.dueAt)
       if (!Number.isFinite(due)) throw new Error('Hạn hoàn thành không hợp lệ.')
+      const location = await readRepairLocation(projectId, itemId, obligationId, { ...input.pins, routeVersionId: defect.data.roadSectionVersionId, segmentSetId })
+      active()
+      const instructions = serializeTaskLocation(location.location, input.instructions)
       const body = {
         task: {
           defectId: defect.data.id,
@@ -684,7 +690,7 @@ export const repairService = {
           purpose: 'POST_REPAIR',
           requiredMeasurementType: 1,
           measurementScope: '{}',
-          instructions: input.instructions,
+          instructions,
           assignedToUserId: input.crewId,
           dueAt: formatFieldDueAt(input.dueAt),
         },

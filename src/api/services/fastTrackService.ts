@@ -1,3 +1,5 @@
+import { readRepairLocation } from './repairLocationInstructions'
+import { parseTaskLocation, serializeTaskLocation } from '../../utils/taskLocationInstructions'
 import { requireAvailableFormalScope } from './formalRepairScope'
 import { coverageScopeView } from './fastTrackCoverage'
 import { classifyCoverageScopes } from './fastTrackCoverageScopeFilter'
@@ -447,13 +449,23 @@ export const fastTrackService = {
         if(!held?.receipt) {
           assertFastTrackMeasurementScope(saved.task.measurementScope)
           const expected=JSON.stringify({...saved.task,defectVersion:d.version})
-          const reviewedTask={...requestedTask,dueAt:saved.task.dueAt}
+          const parsed = parseTaskLocation(saved.task.instructions || '', 'CONDITIONAL_FT')
+          if (parsed.location && (parsed.location.kind !== 'repair' || parsed.location.itemId !== row.itemId || parsed.location.routeVersionId !== requestedTask.routeVersionId || parsed.location.segmentSetId !== (requestedTask.segmentSetId ?? null) || parsed.human !== fastTrackMeasurementScope('',payload.notes).instructions)) throw new Error('Chỉ dẫn đang chờ không khớp hạng mục/bộ pin. Giữ nguyên journal để đối chiếu.')
+          const reviewedTask={...requestedTask,dueAt:saved.task.dueAt,...(parsed.location ? {instructions:saved.task.instructions} : {})}
           if(saved.reason!==payload.notes || saved.policyRevisionId!==policyRevisionId ||
             parseFieldDueAt(requestedTask.dueAt)!==parseFieldDueAt(saved.task.dueAt) ||
             (expected!==JSON.stringify(reviewedTask) && expected!==JSON.stringify({...reviewedTask,...fastTrackMeasurementScope('',payload.notes)}) && expected!==JSON.stringify({...reviewedTask,...fastTrackMeasurementScope(pins.measurementScope,payload.notes)}))) throw new Error('Có lệnh giao việc chưa rõ kết quả. Giữ đúng Crew, chỉ đạo, phạm vi và hạn đã gửi để đối chiếu.')
         }
         task=saved.task
-      } else task={...requestedTask,...fastTrackMeasurementScope('',payload.notes),dueAt:formatFieldDueAt(requestedTask.dueAt)}
+      } else {
+        const current = await versioned<any>(base)
+        assertSession()
+        if (current.data.id !== row.itemId || ![p,row.originProjectId].includes(current.data.projectId) || current.data.defectId !== row.defectId || current.data.obligationId !== row.obligationId || current.data.mode !== 'FastTrack' || current.data.state !== 'ReadyToAssign') throw new Error('Hạng mục/nghĩa vụ đã thay đổi. Đọc lại trước khi giao việc.')
+        const location = await readRepairLocation(p,row.itemId,current.data.obligationId,requestedTask)
+        assertSession()
+        const measurement = fastTrackMeasurementScope('',payload.notes)
+        task={...requestedTask,...measurement,instructions:serializeTaskLocation(location.location,measurement.instructions),dueAt:formatFieldDueAt(requestedTask.dueAt)}
+      }
       const commandPolicy=saved?.policyRevisionId || policyRevisionId
       const commandBody=saved || {task,policyRevisionId:commandPolicy,reason:payload.notes}
       if(!held?.receipt) {
@@ -468,7 +480,7 @@ export const fastTrackService = {
         const checklist=proposalChecklist(p,row.packageId!,current.data)
         if(!checklist)throw new Error('Chưa có nguồn checklist của phương án: API đọc item hiện không cung cấp checklist và chưa có receipt đề xuất đã đối chiếu. Không tự lấy checklist từ policy đang xem.')
         if(policy.checklistVersion!==checklist)throw new Error('Policy không khớp checklist phương án; chọn đúng revision, không tự đổi pin.')
-        if (current.data.id!==row.itemId || (current.data.projectId!==p && current.data.projectId!==row.originProjectId) || current.data.mode!=='FastTrack' || current.data.state!=='ReadyToAssign' || policy.state!=='PUBLISHED' || policy.defectTypeCode!==d.defectTypeCode) throw new Error('Hạng mục/chính sách không còn phù hợp để giao việc.')
+        if (current.data.id!==row.itemId || (current.data.projectId!==p && current.data.projectId!==row.originProjectId) || current.data.defectId!==row.defectId || current.data.obligationId!==row.obligationId || current.data.mode!=='FastTrack' || current.data.state!=='ReadyToAssign' || policy.state!=='PUBLISHED' || policy.defectTypeCode!==d.defectTypeCode) throw new Error('Hạng mục/chính sách không còn phù hợp để giao việc.')
         if (!Number.isFinite(parseFieldDueAt(task.dueAt)) || !task.measurementScope.trim()) throw new Error('Nhập hạn hoàn thành hợp lệ và phạm vi đo có căn cứ.')
         if (!source.derived) {
           if (!current.data.obligationId || current.data.obligationId !== ref.obligationId) throw new Error('Nghĩa vụ của hạng mục đã thay đổi. Đọc lại trước khi giao việc.')
@@ -491,6 +503,7 @@ export const fastTrackService = {
     // b89a52f only emits repairContext to the assigned Crew. PM verifies the binding receipt and guarded task read.
     if(current.id!==row.itemId || (current.projectId!==p && current.projectId!==row.originProjectId) || current.defectId!==row.defectId || current.state==='ReadyToAssign' || native.id!==receipt.taskId || (native.projectId!==p && native.projectId!==row.originProjectId) || native.defectId!==row.defectId || native.assignedToUserId!==body.task.assignedToUserId || native.assignmentId!==receipt.assignmentId || native.repairContext && (native.repairContext.itemId!==row.itemId || native.repairContext.packageId!==row.packageId))throw new Error('Đã có receipt nhưng chưa đối chiếu được nhiệm vụ Crew. Chỉ đọc lại, không giao trùng.')
     if(receipt.obligationId && receipt.obligationId!==current.obligationId || receipt.mode && receipt.mode!==native.mode || receipt.routeVersionId && receipt.routeVersionId!==native.routeVersionId || body.task.routeVersionId && body.task.routeVersionId!==native.routeVersionId)throw new Error('Binding/phiên bản tuyến không khớp nhiệm vụ đã đọc; giữ receipt để đối chiếu.')
+    if (parseTaskLocation(body.task.instructions || '', 'CONDITIONAL_FT').location && (native.instructions !== body.task.instructions || (native.segmentSetId ?? null) !== (body.task.segmentSetId ?? null))) throw new Error('Chỉ dẫn vị trí đọc lại không khớp lệnh đã giao. Giữ receipt để đối chiếu.')
     return native
   },
   async readItemSources(p:string,pkg:string,id:string) {

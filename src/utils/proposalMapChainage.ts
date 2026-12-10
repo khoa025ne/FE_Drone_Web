@@ -98,6 +98,14 @@ export function chainageAtStation(reference: ReturnType<typeof chainageReference
   const t = (offset-reference.offsets[i-1])/(reference.offsets[i]-reference.offsets[i-1])
   return {stationMeters, geometricOffsetMeters: offset, metricPoint: [a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])]}
 }
+/** locationProof is geometric offset, never calibrated station. */
+export function chainageAtOffset(reference: ReturnType<typeof chainageReference>, offset: number): ChainageSelection {
+  if (!Number.isFinite(offset) || offset < 0 || offset > reference.offsets.at(-1)!) throw new Error('Khoảng dọc ngoài phạm vi tuyến.')
+  const i = reference.offsets.findIndex((value,i) => i > 0 && value >= offset)
+  const a = reference.coords[i-1], b = reference.coords[i]
+  const t = (offset-reference.offsets[i-1])/(reference.offsets[i]-reference.offsets[i-1])
+  return projectChainage(reference, [a[0]+t*(b[0]-a[0]), a[1]+t*(b[1]-a[1])])
+}
 export function selectedMetricLine(reference: ReturnType<typeof chainageReference>, start: ChainageSelection, end: ChainageSelection): Point[] {
   return [start.metricPoint, ...reference.coords.filter((_,i) => reference.offsets[i] > start.geometricOffsetMeters && reference.offsets[i] < end.geometricOffsetMeters), end.metricPoint]
 }

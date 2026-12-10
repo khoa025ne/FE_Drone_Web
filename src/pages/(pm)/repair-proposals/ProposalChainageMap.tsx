@@ -9,14 +9,15 @@ import { fieldTaskReadService } from '../../../api/services/fieldTaskReadService
 import type { GeoJSONSource } from 'maplibre-gl'
 import { exportError } from '../../../api/services/projectExportService'
 import { useAuthStore } from '../../../store/authStore'
-import { metricMapCoordinates, chainageReference, confirmedProposalRange, projectChainage, validateChainagePick, chainageAtStation, selectedMetricLine, stationKmLabel, type ChainageSelection } from '../../../utils/proposalMapChainage'
+import { metricMapCoordinates, chainageReference, confirmedProposalRange, projectChainage, validateChainagePick, selectedMetricLine, stationKmLabel, type ChainageSelection } from '../../../utils/proposalMapChainage'
+import { chainageAtOffset } from '../../../utils/proposalMapChainage'
 import { readProposalMapContext } from './proposalChainageContext'
 import type { ProposalChainagePickerProps } from './ProposalChainagePicker'
 
 type GpsMarker = { point: [number, number]; label: string; defect?: boolean; crew?: boolean }
 const meters = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 3 })
 
-export default function ProposalChainageMap({ projectId, defectId, segmentSetId, bounds, onConfirm }: ProposalChainagePickerProps) {
+export default function ProposalChainageMap({ projectId, defectId, segmentSetId, bounds, onConfirm, onPointConfirm }: ProposalChainagePickerProps) {
   const epoch = useAuthStore(s => s.authEpoch)
   const context = useQuery({
     queryKey: ['proposal-chainage-map', epoch, projectId, defectId, segmentSetId],
@@ -55,10 +56,13 @@ export default function ProposalChainageMap({ projectId, defectId, segmentSetId,
         const task = await fieldTaskReadService.detail(projectId, item.id, signal)
         if (task.defectId !== defectId || task.routeVersionId !== context.data!.road.currentVersionId || !task.latestSubmissionId) continue
         const submission = await fieldTaskReadService.submission(projectId, task.id, task.latestSubmissionId, signal)
-        const station = submission.locationProof?.observedChainageMeters
-        if (typeof station !== 'number' || !Number.isFinite(station)) continue
+        if ((task.segmentSetId ?? null) !== context.data!.segmentSetId || (task.crsProfileRevisionId ?? null) !== ((context.data!.geometry as {crsProfileRevisionId?:string|null}).crsProfileRevisionId ?? null)) continue
+        const offset = submission.locationProof?.observedChainageMeters
+        if (typeof offset !== 'number' || !Number.isFinite(offset)) continue
+        const history = await fieldTaskReadService.history(projectId, task.id, signal)
+        const review = history.details?.reviews.filter(r => r.submissionId === submission.id).sort((a,b) => Date.parse(a.occurredAt)-Date.parse(b.occurredAt)).at(-1)
         // Same-version Crew observation is a reference, never an exact Defect location.
-        try { result.push({ point: utm48NToWgs84(...chainageAtStation(reference!.value!, station).metricPoint), label: `Crew đo ${stationKmLabel(station)} — chỉ tham khảo`, crew: true }) }
+        try { const selected = chainageAtOffset(reference!.value!, offset); result.push({ point: utm48NToWgs84(...selected.metricPoint), label: `Crew ${review?.decision === 'CONFIRM' ? 'đã được duyệt' : 'khai báo'} ${stationKmLabel(selected.stationMeters)} · Dọc tuyến ${offset} m`, crew: review?.decision === 'CONFIRM' }) }
         catch { /* Out-of-route observations cannot be placed reliably. */ }
       }
       return result
@@ -101,34 +105,41 @@ export default function ProposalChainageMap({ projectId, defectId, segmentSetId,
       {reference?.value && <>
         <p className="break-words">{reference.value.sourceReference ? 'Căn cứ hiệu chỉnh: ' + reference.value.sourceReference : 'Mốc đầu tuyến: ' + meters(reference.value.stationOriginMeters!) + ' m · Lý trình = mốc đầu + khoảng dọc tuyến'}</p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant={target === 'start' ? 'primary' : 'secondary'} aria-pressed={target === 'start'} onClick={() => { setTarget('start'); setError('') }}>Chọn điểm đầu</Button>
-          <Button type="button" size="sm" variant={target === 'end' ? 'primary' : 'secondary'} aria-pressed={target === 'end'} onClick={() => { setTarget('end'); setError('') }}>Chọn điểm cuối</Button>
+          <Button type="button" size="sm" variant={target === 'start' ? 'primary' : 'secondary'} aria-pressed={target === 'start'} onClick={() => { setTarget('start'); setError('') }}>{onPointConfirm ? 'Chọn vị trí cần đo' : 'Chọn điểm đầu'}</Button>
+          {!onPointConfirm && <Button type="button" size="sm" variant={target === 'end' ? 'primary' : 'secondary'} aria-pressed={target === 'end'} onClick={() => { setTarget('end'); setError('') }}>Chọn điểm cuối</Button>}
           <Button type="button" size="sm" variant="secondary" disabled={!start && !end} onClick={() => { setStart(null); setEnd(null); setTarget('start'); setError('') }}>Xóa lựa chọn</Button>
         </div>
-        <p role="status">Đang chọn: {target === 'start' ? 'điểm đầu' : 'điểm cuối'}</p>
+        <p role="status">Đang chọn: {onPointConfirm ? 'vị trí cần đo' : target === 'start' ? 'điểm đầu' : 'điểm cuối'}</p>
         {error && <p role="alert" className="text-[var(--danger)]">{error}</p>}
       </>}
-      {display?.coords && <RouteMap coords={display.coords} segments={data.segments} markers={markers} sourcesReady={!sources.isPending && (!reference?.value || !crew.isPending)} reference={reference?.value ?? null} start={start} end={end} onPick={point => {
+      {display?.coords && <RouteMap singlePoint={!!onPointConfirm} coords={display.coords} segments={data.segments} markers={markers} sourcesReady={!sources.isPending && (!reference?.value || !crew.isPending)} reference={reference?.value ?? null} start={start} end={end} onPick={point => {
         if (!reference?.value) return
-        try { const selected = projectChainage(reference.value, point); validateChainagePick(target, selected, start, end); if (target === 'start') { setStart(selected); setTarget('end') } else setEnd(selected); setError('') }
+        try { const selected = projectChainage(reference.value, point); if (onPointConfirm) { setStart(selected); setError(''); return }; validateChainagePick(target, selected, start, end); if (target === 'start') { setStart(selected); setTarget('end') } else setEnd(selected); setError('') }
         catch (e) { setError(exportError(e)) }
       }} />}
       {reference?.value && <>
         {start && end && <p className="font-semibold">Chiều dài phạm vi: {meters(end.stationMeters - start.stationMeters)} m</p>}
-        <dl className="grid sm:grid-cols-2 gap-3">{([['Điểm đầu', start], ['Điểm cuối', end]] as const).map(([label, point]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{point ? stationKmLabel(point.stationMeters) + ' · Lý trình: ' + meters(point.stationMeters) + ' m · Dọc hình học từ đầu tuyến: ' + meters(point.geometricOffsetMeters) + ' m' : 'Chưa chọn'}</dd></div>)}</dl>
+        <dl className="grid sm:grid-cols-2 gap-3">{(onPointConfirm ? [['Vị trí cần đo', start]] as const : [['Điểm đầu', start], ['Điểm cuối', end]] as const).map(([label, point]) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{point ? stationKmLabel(point.stationMeters) + ' · Lý trình: ' + meters(point.stationMeters) + ' m · Dọc hình học từ đầu tuyến: ' + meters(point.geometricOffsetMeters) + ' m' : 'Chưa chọn'}</dd></div>)}</dl>
       </>}
     </>}
     {sources.isError && <p role="alert">Không đọc được GPS nguồn: {exportError(sources.error)} <button type="button" className="underline" onClick={() => void sources.refetch()}>Thử lại</button></p>}
     {!!markers.length && <ul className="space-y-1 text-xs">{markers.map((m, i) => <li key={i}>{m.label}: {m.point[1]}, {m.point[0]}</li>)}</ul>}
     {sources.hasNextPage && <Button type="button" size="sm" variant="secondary" disabled={sources.isFetchingNextPage} onClick={() => void sources.fetchNextPage()}>Đọc thêm GPS nguồn</Button>}
     {crew.isError && <p role="alert">Không đọc được số đo Crew: {exportError(crew.error)}</p>}
-    <p className="text-[var(--text-secondary)]">Chọn điểm trên đường tuyến. Bản đồ không tự xác định phạm vi sửa chữa từ GPS. Độ lệch ngang vẫn nhập thủ công.</p>
+<p className="text-[var(--text-secondary)]">{onPointConfirm ? 'Chọn một điểm tham khảo. Crew cần đối chiếu vị trí thực tế trước khi đo.' : 'Chọn điểm trên đường tuyến. GPS chỉ tham khảo; độ lệch ngang nhập thủ công.'}</p>
     {!range && start && end && <p role="alert">Điểm cuối phải sau điểm đầu và cả hai phải thuộc phạm vi lý trình hợp lệ của form.</p>}
-    <Button type="button" disabled={!range || context.isFetching || context.isError} onClick={() => { if (range && !context.isFetching && !context.isError) onConfirm(range) }}>Xác nhận phạm vi</Button>
+    <Button type="button" disabled={!(onPointConfirm ? start : range) || context.isFetching || context.isError} onClick={() => {
+      if (context.isFetching || context.isError) return
+      if (onPointConfirm && start) {
+        const segments = data?.segments.filter(s => start.stationMeters >= s.startStationMeters && start.stationMeters <= s.endStationMeters) ?? []
+        onPointConfirm({kind:'measure',stationMeters:start.stationMeters,geometricOffsetMeters:start.geometricOffsetMeters,segmentSequence:segments.length === 1 ? segments[0].sequence : null})
+      } else if (range) onConfirm(range)
+    }}>{onPointConfirm ? 'Xác nhận vị trí' : 'Xác nhận phạm vi'}</Button>
   </div>
 }
 
-function RouteMap({ coords, segments, markers, sourcesReady, reference, start, end, onPick }: {
+function RouteMap({ singlePoint, coords, segments, markers, sourcesReady, reference, start, end, onPick }: {
+  singlePoint: boolean
   coords: [number, number][]
   segments: Awaited<ReturnType<typeof readProposalMapContext>>['segments']
   sourcesReady: boolean; reference: ReturnType<typeof chainageReference> | null
@@ -211,8 +222,8 @@ function RouteMap({ coords, segments, markers, sourcesReady, reference, start, e
     const map = mapRef.current
     if (!map) return
     const items = markers.map(m => { const el = document.createElement('span'); el.textContent = m.defect ? 'Khiếm khuyết' : m.crew ? 'Crew đo — tham khảo' : 'GPS nguồn — tham khảo'; el.title = m.label; el.className = 'rounded border bg-[var(--surface-raised)] text-[var(--foreground)] px-2 py-1 text-xs shadow'; return new Marker({ element: el }).setLngLat(m.point).addTo(map) })
-    for (const [label, point] of [['Đầu', start], ['Cuối', end]] as const) if (point) { const el = document.createElement('span'); el.textContent = label + ' · ' + stationKmLabel(point.stationMeters); el.className = 'rounded bg-[var(--foreground)] text-[var(--surface-raised)] px-2 py-1 text-xs'; items.push(new Marker({ element: el }).setLngLat(utm48NToWgs84(...point.metricPoint)).addTo(map)) }
+    for (const [label, point] of [[singlePoint ? 'Vị trí cần đo' : 'Đầu', start], ['Cuối', end]] as const) if (point) { const el = document.createElement('span'); el.textContent = label + ' · ' + stationKmLabel(point.stationMeters); el.className = 'rounded bg-[var(--foreground)] text-[var(--surface-raised)] px-2 py-1 text-xs'; items.push(new Marker({ element: el }).setLngLat(utm48NToWgs84(...point.metricPoint)).addTo(map)) }
     return () => { items.forEach(m => m.remove()) }
-  }, [markers, start, end, coords, segments, revision])
+  }, [singlePoint, markers, start, end, coords, segments, revision])
   return <div className="space-y-2"><div ref={container} aria-label="Bản đồ chọn phạm vi lý trình" className="h-[360px] w-full rounded-xl border border-[var(--border)]" />{mapError && <p role="alert">{mapError} <button type="button" className="underline" onClick={() => { setMapError(''); setRevision(n => n + 1) }}>Thử lại bản đồ</button></p>}</div>
 }

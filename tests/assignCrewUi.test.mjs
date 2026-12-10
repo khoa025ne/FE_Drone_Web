@@ -44,6 +44,7 @@ const useAuthStore = select => select(useAuthStore.getState())
 useAuthStore.getState = () => ({ authEpoch: 1, user: { id: 'pm', role: 'PROJECT_MANAGER' } })
 const queryClient = {}
 const dependencies = {
+  RepairLocationPanel: () => null,
   shortDisplayCode: displayCodes.exports.shortDisplayCode,
   shortDisplayCodes: displayCodes.exports.shortDisplayCodes,
   Link: ({ to, children }) => React.createElement('a', { href: to }, children),

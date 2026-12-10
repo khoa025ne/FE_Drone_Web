@@ -1,3 +1,5 @@
+import { ProposalChainagePicker } from '../repair-proposals/ProposalChainagePicker'
+import {serializeTaskLocation,type ProposedLocation} from '../../../utils/taskLocationInstructions'
 import { shortDisplayCodes } from '../../../utils/shortDisplayCodes'
 import {fieldEvidenceReuseCommands,type FieldReuseChoice} from '../../../api/services/fieldEvidenceReuseCommands'
 import { fastTrackTypeName } from '../fast-track/defectPresentation'
@@ -181,11 +183,14 @@ export const MeasurementsTab: React.FC<MeasurementsTabProps> = ({
   const [selectedDefectId, setSelectedDefectId] = useState<string>('')
   React.useEffect(() => { setIsCreateModalOpen(false); setSelectedDefectId(''); setCreateScope({ project: selectedProjectId }) }, [selectedProjectId])
   const [newNotes, setNewNotes] = useState('')
+  const [proposedLocation,setProposedLocation] = useState<ProposedLocation | null>(null)
 
   const [newMeasurementType,setNewMeasurementType]=useState(0),[newDueAt,setNewDueAt]=useState('')
   const [createScope,setCreateScope]=useState<{project:string;enabled?:boolean;pins?:TriageGeometryPins}>({project:''})
+  React.useEffect(() => { setProposedLocation(null) },[selectedProjectId,selectedDefectId,createScope.pins?.segmentSetId,isCreateModalOpen])
   let heldCreate:ReturnType<typeof fieldCreateCommands.pending>=null,createJournalError=''
   try{if(!isSupervisor&&selectedProjectId!=='ALL')heldCreate=fieldCreateCommands.pending(selectedProjectId)}catch(e){createJournalError=(e as Error).message}
+  const displayedPoint = heldCreate ? heldCreate.input.proposedLocation : proposedLocation
   const selectedDefect=availableDefects.find(d=>d.id===selectedDefectId)
   const profileQuery = useDefectRepairProfiles(isCreateModalOpen && !isSupervisor && selectedProjectId !== 'ALL' ? selectedProjectId : undefined)
   const repairProfiles = selectedDefect && (
@@ -275,7 +280,7 @@ export const MeasurementsTab: React.FC<MeasurementsTabProps> = ({
       if(selectedProjectId==='ALL')throw new Error('Chọn dự án cụ thể; không tự lấy dự án đầu tiên.')
       const target=availableDefects.find(d=>d.id===selectedDefectId)
       if(!heldCreate){const missing:string[]=[];if(!target)missing.push('Khiếm khuyết');else if(!isSelectedDefectEligible)missing.push('Khiếm khuyết phải ở trạng thái OPEN');if(createScope.project!==selectedProjectId||createScope.enabled&&!createScope.pins)missing.push('Phạm vi hình học đã công bố (PUBLISHED)');if(missing.length)throw new FieldInputError('Chưa nhập hoặc nhập sai: '+missing.join('; ')+'.');const due=validateFutureDueAt(newDueAt);if(due){setCreateDueError(due);return}}
-      const choice=heldCreate?.input||{defectId:target!.id,defectVersion:target!.version,routeVersionId:target!.route_version_id,assignedToUserId:selectedCrewId,requiredMeasurementType:newMeasurementType,instructions:newNotes,dueAt:newDueAt,...(createScope.pins?{pins:createScope.pins}:{})}
+      const choice=heldCreate?.input||{defectId:target!.id,defectVersion:target!.version,routeVersionId:target!.route_version_id,assignedToUserId:selectedCrewId,requiredMeasurementType:newMeasurementType,instructions:newNotes,...(proposedLocation?{proposedLocation}:{}),dueAt:newDueAt,...(createScope.pins?{pins:createScope.pins}:{})}
       await fieldCreateCommands.request(selectedProjectId,choice)
       if(!current())return
       setIsCreateModalOpen(false);await onRefreshTasks();if(current())showCreateToast('success', 'Đã tạo nhiệm vụ đo đạc.', 'amber')
@@ -846,6 +851,13 @@ export const MeasurementsTab: React.FC<MeasurementsTabProps> = ({
               </div>
 
               </div>
+              <section className="space-y-2 text-sm" aria-label="Vị trí cần đo">
+                <p className="font-semibold">Vị trí cần đo</p>
+                {displayedPoint ? <p>Lý trình {displayedPoint!.stationMeters} m · Dọc tuyến {displayedPoint.geometricOffsetMeters} m{displayedPoint.segmentSequence ? ` · Phân đoạn ${displayedPoint.segmentSequence}` : ''}</p> : <p>Chưa chọn vị trí. Có thể giao bằng chỉ dẫn thực địa.</p>}
+                <ProposalChainagePicker projectId={selectedProjectId} defectId={selectedDefectId} segmentSetId={createScope.pins?.segmentSetId ?? ''} disabled={!!heldCreate || isSubmittingCreate} onConfirm={() => {}} onPointConfirm={point => setProposedLocation({...point,segmentSequence:createScope.pins?.segmentSetId ? point.segmentSequence : null})} />
+                {proposedLocation && !heldCreate && <ArcButton type="button" variant="secondary" size="sm" onClick={() => setProposedLocation(null)}>Bỏ vị trí đề xuất</ArcButton>}
+                {(() => { try { const text=heldCreate ? heldCreate.body.instructions : serializeTaskLocation(proposedLocation,newNotes); return <p className="text-xs text-[var(--text-secondary)]">Chỉ dẫn và vị trí: {text.length}/1000 ký tự</p> } catch(e) { return <p role="alert">{(e as Error).message}</p> } })()}
+              </section>
               <TriageGeometryScope forField projectId={selectedProjectId==='ALL'?'':selectedProjectId} caseId={selectedDefectId} disabled={!!heldCreate||isSubmittingCreate} onChange={(enabled,pins)=>setCreateScope(old=>old.project===selectedProjectId&&old.enabled===enabled&&old.pins?.geometryVersion===(enabled?pins?.geometryVersion:undefined)&&old.pins?.routeVersionId===(enabled?pins?.routeVersionId:undefined)&&old.pins?.segmentSetId===(enabled?pins?.segmentSetId:undefined)?old:{project:selectedProjectId,enabled,pins:enabled?pins:undefined})} />
               </fieldset>
               {/* Thông báo lỗi trực tiếp bên trong Modal nếu Backend trả về lỗi */}

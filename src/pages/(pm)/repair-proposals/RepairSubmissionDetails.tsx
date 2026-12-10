@@ -1,3 +1,5 @@
+import { repairSubmissionLocationMatches } from '../../../api/services/repairLocationInstructions'
+import { RepairLocationPanel } from './RepairLocationPanel'
 import { shortDisplayCode } from '../../../utils/shortDisplayCodes'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -199,6 +201,12 @@ export function RepairSubmissionDetails({ projectId, packageId, item }: { projec
 
       <div className="min-w-0 space-y-3">
         {version && !taskId && <p className="text-[var(--text-secondary)]">Chưa xác định được nhiệm vụ của bản nộp đang xem.</p>}
+        <div className="space-y-1">
+          <h6 className="font-semibold">Đối chiếu vị trí thi công</h6>
+          {task.data && submission.data && version && selectedAttempt && repairSubmissionLocationMatches({projectId,item,task:task.data,submission:submission.data,version,attempt:selectedAttempt,binding:currentBinding})
+            ? <><p>{submission.data.captureType==='REPAIR_CLAIM' ? 'Vị trí khai báo trong hồ sơ sửa chữa' : 'Vị trí đánh giá trước thi công'}</p><RepairLocationPanel projectId={projectId} itemId={item.id} obligationId={item.obligationId} pins={task.data} observed={submission.data.locationProof?.observedChainageMeters} /></>
+            : <p>Chưa đủ căn cứ vị trí đúng bản nộp và lượt thi công; không dùng vị trí của hồ sơ khác.</p>}
+        </div>
         {submission.data && <>
           <div className="rounded-lg border border-[var(--border)] p-3 [&_[data-evidence-purpose]_button[aria-expanded=false]>img]:h-[min(42dvh,24rem)]">
             <h6 className="mb-2 text-xs font-semibold text-[var(--foreground)]">Ảnh minh chứng</h6>
