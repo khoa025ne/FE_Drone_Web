@@ -1,3 +1,4 @@
+import type { FieldTaskDetail, FieldSubmission } from '../../../api/services/fieldTaskReadService'
 import type { RepairExecutionTime } from '../../../api/services/acceptanceService'
 import type { ExecutionPatternInfo, ResolvedAttemptExecutionTime } from '../../../api/services/acceptanceExecutionTime'
 import type { FieldCurrentRepair, FieldPhotoCoordinates } from '../../../api/services/fieldTaskReadService'
@@ -64,6 +65,7 @@ export interface CaseItem {
   rework_reason?: string
   rework_directives?: string[]
   // ---- Dữ liệu thật từ BE (RepairItemState / history / FIELD submission). Thiếu nguồn thì để undefined, UI ghi "Chưa có dữ liệu".
+  map_read?: { task: FieldTaskDetail; submission: FieldSubmission | null; attemptId: string | null }
   project_id?: string
   route_name?: string
   be_state?: string

@@ -1,3 +1,5 @@
+import { Select } from '../../../components/arc/select/select'
+import { shortDisplayCode } from '../../../utils/shortDisplayCodes'
 import { parseTaskLocation } from '../../../utils/taskLocationInstructions'
 import { RepairLocationPanel } from '../repair-proposals/RepairLocationPanel'
 import { fastTrackCrewName } from './defectPresentation'
@@ -142,8 +144,8 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
 
   return (
     <div ref={overlayRef} className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[calc(1rem+max(env(safe-area-inset-bottom),var(--dispatch-toast-inset,0px)))] xl:pb-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-[var(--surface-raised)] text-[var(--foreground)] rounded-2xl max-w-lg w-full max-h-full overflow-y-auto p-6 shadow-2xl border border-[var(--border)] space-y-5 animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+      <div className="bg-[var(--surface-raised)] text-[var(--foreground)] rounded-2xl max-w-lg min-w-0 w-full max-h-full flex flex-col overflow-hidden p-6 shadow-2xl border border-[var(--border)] gap-5 animate-in fade-in zoom-in-95 duration-200">
+        <div className="flex shrink-0 items-center justify-between pb-3 border-b border-[var(--border)]">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-brand-gold">
               <Send aria-hidden size={18} className="text-[#C9A227]" />
@@ -162,7 +164,7 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-4 text-xs">
+        <div className="min-h-0 min-w-0 overflow-y-auto overflow-x-hidden space-y-4 text-xs">
           {/* Thông tin tóm tắt */}
           <div className="bg-[var(--surface-subtle)] p-3 rounded-xl border border-[var(--border)] space-y-1">
             <div className="flex justify-between">
@@ -212,18 +214,19 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
           {originCrewError && <p role="alert" className="text-amber-700 dark:text-amber-400 text-xs">{originCrewError}</p>}
           {originProjectId && <p className="text-[var(--text-secondary)] text-xs">Nghĩa vụ nhận chuyển từ dự án khác: Đội hiện trường và chính sách lấy theo dự án gốc; lệnh vẫn gửi dưới dự án hiện tại. Giao thành công chưa đồng nghĩa đủ điều kiện thi công.</p>}
           {!pending?.receipt && policyWarning && <p role="alert" className="text-amber-700 dark:text-amber-400 text-xs">{policyWarning}</p>}
-          <p className="text-[var(--text-secondary)] text-xs">Policy đang xem trên thẻ không tự ghim vào lệnh. Chỉ các revision phù hợp checklist phương án được chọn tại đây; BE còn kiểm lại điều kiện.</p>
           {pending?.receipt && <p role="status" className="text-[var(--text-secondary)] text-xs">Đã nhận receipt. Chỉ đọc lại hạng mục và nhiệm vụ đã giao; không gửi thêm lệnh.</p>}
           {!pending?.receipt && source?.frameError && <p role="alert" className="text-rose-600 dark:text-rose-400">{source.frameError}</p>}
           {!pending?.receipt && (sourceError || formError) && <p role="alert" className="text-rose-600 dark:text-rose-400">{sourceError || formError}</p>}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>label]:min-w-0 [&_select]:max-w-full [&_select]:min-w-0">
             <label className="col-span-2">Chính sách áp dụng cho lệnh mới *<select aria-label="Chính sách giao việc" required value={task.policyRevisionId} disabled={loading || !policies.length || !!pending} onChange={e=>update('policyRevisionId',e.target.value)} className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"><option value="">{loading?'Đang đọc chính sách…':policies.length?'Chọn chính sách':'Chưa có chính sách phù hợp từ nguồn'}</option>{policies.map(p=><option key={p.id} value={p.id}>Chính sách · Lần ban hành {p.revision}</option>)}</select></label>
-            <label className="col-span-2">Hồ sơ nguồn của khiếm khuyết *<select aria-label="Hồ sơ nguồn giao việc" required value={task.sourceTaskId || ''} onChange={e=>chooseSource(e.target.value)} disabled={loading || !sources.length || !!pending} className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"><option value="">{loading?'Đang xác thực hồ sơ…':sources.length?'Chọn hồ sơ nguồn':'Chưa có hồ sơ phù hợp'}</option>{applicableSources.map(r=><option key={r.id} value={r.id} disabled={!!r.frameError}>
-              {r.derived
-                ? r.routeLabel + ' · ' + (r.pins.sourceKind === 'SURVEY' ? 'Đợt khảo sát Drone' : r.label)
-                : 'Phiếu đo hiện trường' + (r.fieldInstructions ? ' · ' + r.fieldInstructions : '')}
-              {r.frameError ? ' · ' + r.frameError : ''}
-            </option>)}</select></label>
+            <div className="col-span-2 min-w-0">
+              <Select label="Hồ sơ nguồn của khiếm khuyết *" aria-label="Hồ sơ nguồn giao việc" required
+                value={task.sourceTaskId || ''} onValueChange={chooseSource} disabled={loading || !sources.length || !!pending}
+                placeholder={loading ? 'Đang xác thực hồ sơ…' : sources.length ? 'Chọn hồ sơ nguồn' : 'Chưa có hồ sơ phù hợp'}
+                options={applicableSources.map(r=>({value:r.id,disabled:!!r.frameError,label:r.derived
+                  ? r.pins.sourceKind === 'SURVEY' ? 'Đợt khảo sát Drone' : 'Phản ánh đã xác nhận'
+                  : `Phiếu đo hiện trường · ${shortDisplayCode(r.id,'FIELD')}`}))}/>
+            </div>
             <label>Nguồn khiếm khuyết<select aria-label="Nguồn khiếm khuyết giao việc" value={source?.pins.sourceKind || ''} disabled className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"><option value="">Chọn hồ sơ nguồn trước</option>{source && <option value={source.pins.sourceKind}>{source.pins.sourceKind==='REPORTER'?'Phản ánh đã xác nhận':'Đợt khảo sát Drone'}</option>}</select></label>
             <label>Loại đo yêu cầu{source?.derived ? ' *' : ''}<select aria-label="Loại số đo giao việc" value={source?.derived ? task.requiredMeasurementType : (source?.requiredMeasurementType || 0)} disabled={!source?.derived || !!pending} onChange={e=>update('requiredMeasurementType',Number(e.target.value))} className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"><option value={0}>Chọn hồ sơ nguồn trước</option>{source && !source.derived && <option value={source.requiredMeasurementType}>{measurementTypeLabel(source.requiredMeasurementType)}</option>}{source?.derived && FIELD_MEASUREMENT_TYPES.map(t=><option key={t.code} value={t.code}>{t.label}</option>)}</select></label>
             {([
@@ -270,7 +273,7 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
           <button
             type="button"
             onClick={onClose}

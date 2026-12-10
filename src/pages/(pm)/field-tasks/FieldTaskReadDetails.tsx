@@ -1,3 +1,4 @@
+import { FieldTaskMapButton } from '../../../components/maps/FieldTaskMapButton'
 import { TaskLocationSummary } from './TaskLocationSummary'
 import { CopyButton } from '../../../components/arc/copy-button/copy-button'
 import { fieldTaskCodeLabel, fieldTaskStatusLabel } from '../../../api/services/fieldTaskService'
@@ -262,6 +263,7 @@ export function FieldTaskReadDetails({projectId,taskId,taskCodeLabels,onReviewed
   <div className="flex flex-wrap items-center justify-end gap-2">
    {current && renderTaskAction?.(current.task)}
    <ArcButton type="button" size="sm" variant="secondary" onClick={reloadDetail}>Đọc lại hồ sơ</ArcButton>
+   {current && <FieldTaskMapButton task={current.task} submission={current.submission} repair={rb?.projectId===projectId && rb.taskId===taskId ? {packageId:rb.packageId,itemId:rb.itemId,submissionId:rb.submissionId,attemptId:current.submission?.currentRepair?.attemptId ?? null} : undefined}/>}
   </div>
   {error&&<p role="alert" className="text-[var(--danger)]">{error}</p>}
   {!current?!error&&<p role="status" className="text-[var(--text-muted)]">Đang đọc nhiệm vụ, lịch sử và lần nộp gần nhất…</p>:<>

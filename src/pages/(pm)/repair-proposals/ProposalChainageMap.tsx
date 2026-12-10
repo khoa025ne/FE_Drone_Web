@@ -1,15 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/arc/button/button'
-import { Map, Marker, NavigationControl, getMapLibreStyle } from '../../../utils/maplibre'
-import { utm48NToWgs84, wgs84ToUtm48N } from '../../../api/services/alignmentService'
+import { RouteMap } from '../../../components/maps/TaskRouteMap'
+import { utm48NToWgs84 } from '../../../api/services/alignmentService'
 import { defectSourceGps, defectSourcesService, sourceGpsText } from '../../../api/services/defectSourcesService'
 import { workflowCollection } from '../../../api/services/workflowCollection'
 import { fieldTaskReadService } from '../../../api/services/fieldTaskReadService'
-import type { GeoJSONSource } from 'maplibre-gl'
 import { exportError } from '../../../api/services/projectExportService'
 import { useAuthStore } from '../../../store/authStore'
-import { metricMapCoordinates, chainageReference, confirmedProposalRange, snapChainage, validateChainagePick, selectedMetricLine, stationKmLabel, type ChainageSelection } from '../../../utils/proposalMapChainage'
+import { metricMapCoordinates, chainageReference, confirmedProposalRange, snapChainage, validateChainagePick, stationKmLabel, type ChainageSelection } from '../../../utils/proposalMapChainage'
 import { chainageAtOffset } from '../../../utils/proposalMapChainage'
 import { readProposalMapContext } from './proposalChainageContext'
 import type { ProposalChainagePickerProps } from './ProposalChainagePicker'
@@ -137,94 +136,4 @@ export default function ProposalChainageMap({ projectId, defectId, segmentSetId,
     }}>{onPointConfirm ? 'Xác nhận vị trí' : 'Xác nhận phạm vi'}</Button>
     </div>
   </div>
-}
-
-function RouteMap({ singlePoint, coords, segments, markers, sourcesReady, reference, start, end, onPick }: {
-  singlePoint: boolean
-  coords: [number, number][]
-  segments: Awaited<ReturnType<typeof readProposalMapContext>>['segments']
-  sourcesReady: boolean; reference: ReturnType<typeof chainageReference> | null
-  markers: GpsMarker[]; start: ChainageSelection | null; end: ChainageSelection | null
-  onPick: (point: [number, number]) => void
-}) {
-  const container = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<Map | null>(null)
-  const pickRef = useRef(onPick); pickRef.current = onPick
-  const [mapError, setMapError] = useState('')
-  const [revision, setRevision] = useState(0)
-  const [ready, setReady] = useState(0)
-  const focused = useRef(false)
-  useEffect(() => {
-    if (!container.current) return
-    let map: Map
-    try { map = new Map({ container: container.current, style: getMapLibreStyle('STREETS'), center: coords[0], zoom: 14 }) }
-    catch (e) { setMapError(exportError(e)); return }
-    mapRef.current = map
-    map.addControl(new NavigationControl(), 'top-right')
-    focused.current = false
-    map.on('error', () => setMapError('Không tải được một phần bản đồ nền. Hãy kiểm tra tuyến và các điểm theo hồ sơ hiện hành.'))
-    map.on('load', () => {
-      map.addSource('route', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } })
-      map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#f97316', 'line-width': 5 } })
-      map.addLayer({ id: 'route-hit', type: 'line', source: 'route', paint: { 'line-color': '#f97316', 'line-width': 20, 'line-opacity': 0 } })
-      const segmentFeatures = segments.map((segment, i) => ({ type: 'Feature' as const, properties: { color: i % 2 ? '#0369a1' : '#c2410c', label: `PĐ ${segment.sequence}` }, geometry: { type: 'LineString' as const, coordinates: segment.metricGeometry.coordinates.map(p => utm48NToWgs84(...p)) } }))
-      map.addSource('segments', { type: 'geojson', data: { type: 'FeatureCollection', features: segmentFeatures } })
-      map.addLayer({ id: 'segments', type: 'line', source: 'segments', paint: { 'line-color': ['get', 'color'], 'line-width': 6 } })
-      map.addLayer({ id: 'segment-names', type: 'symbol', source: 'segments', layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 'label'], 'text-size': 12, 'text-offset': [0, 1.5] }, paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } })
-      const points: Array<{type:'Feature'; properties:{label:string}; geometry:{type:'Point';coordinates:[number,number]}}> = []
-      const boundary = (point: [number,number], label: string) => {
-        const existing = points.find(p => p.geometry.coordinates[0] === point[0] && p.geometry.coordinates[1] === point[1])
-        if (existing) { if (!existing.properties.label.includes(label)) existing.properties.label += ' · ' + label; return }
-        points.push({type:'Feature',properties:{label},geometry:{type:'Point',coordinates:point}})
-      }
-      boundary(coords[0], 'Đầu tuyến')
-      boundary(coords.at(-1)!, 'Cuối tuyến')
-      for (const segment of segments) {
-        boundary(utm48NToWgs84(...segment.metricGeometry.coordinates[0]), stationKmLabel(segment.startStationMeters))
-        boundary(utm48NToWgs84(...segment.metricGeometry.coordinates.at(-1)!), stationKmLabel(segment.endStationMeters))
-      }
-      map.addSource('boundaries', { type:'geojson', data:{type:'FeatureCollection',features:points} })
-      map.addLayer({id:'boundaries',type:'circle',source:'boundaries',paint:{'circle-radius':5,'circle-color':'#ffffff','circle-stroke-color':'#0f172a','circle-stroke-width':2}})
-      map.addLayer({id:'station-labels',type:'symbol',source:'boundaries',layout:{'text-field':['get','label'],'text-size':12,'text-anchor':'bottom','text-offset':[0,-0.8],'text-variable-anchor':['bottom','top','left','right'],'text-radial-offset':0.8},paint:{'text-color':'#0f172a','text-halo-color':'#ffffff','text-halo-width':2}})
-      map.addSource('selection', {type:'geojson',data:{type:'FeatureCollection',features:[]}})
-      map.addLayer({id:'selection',type:'line',source:'selection',paint:{'line-color':'#7c3aed','line-width':9,'line-opacity':0.85}})
-      // Hit area stays above visible layers without replacing their geometry.
-      map.moveLayer('route-hit')
-      setReady(n => n + 1)
-      const xs = coords.map(p => p[0]), ys = coords.map(p => p[1])
-      map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 40, maxZoom: 19, duration: 0 })
-    })
-    map.on('click', 'route-hit', event => {
-      if (event.lngLat.lng < 102 || event.lngLat.lng > 108 || event.lngLat.lat < 0 || event.lngLat.lat > 84) return
-      const p = wgs84ToUtm48N(event.lngLat.lng, event.lngLat.lat)
-      pickRef.current([p.x, p.y])
-    })
-    const observer = new ResizeObserver(() => map.resize()); observer.observe(container.current)
-    return () => { observer.disconnect(); mapRef.current = null; map.remove() }
-  }, [coords, segments, revision])
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !ready || !sourcesReady || focused.current) return
-    focused.current = true
-    const source = markers.find(m => m.defect) ?? markers.find(m => m.crew) ?? markers[0]
-    if (!source) return
-    // Include the source itself and route vicinity; a viewport is not a Defect projection.
-    const nearest = coords.reduce((best,p) => Math.hypot(p[0]-source.point[0],p[1]-source.point[1]) < Math.hypot(best[0]-source.point[0],best[1]-source.point[1]) ? p : best)
-    const area = [source.point, nearest]
-    map.fitBounds([[Math.min(...area.map(p=>p[0])),Math.min(...area.map(p=>p[1]))],[Math.max(...area.map(p=>p[0])),Math.max(...area.map(p=>p[1]))]],{padding:70,maxZoom:17,duration:0})
-  }, [markers, sourcesReady, coords, ready])
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map || !ready) return
-    const source = map.getSource('selection') as GeoJSONSource | undefined
-    source?.setData({type:'FeatureCollection',features:reference && start && end ? [{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:selectedMetricLine(reference,start,end).map(p=>utm48NToWgs84(...p))}}] : []})
-  }, [reference, start, end, ready])
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map) return
-    const items = markers.map(m => { const el = document.createElement('span'); el.textContent = m.defect ? 'Khiếm khuyết' : m.crew ? 'Crew đo — tham khảo' : 'GPS nguồn — tham khảo'; el.title = m.label; el.className = 'rounded border bg-[var(--surface-raised)] text-[var(--foreground)] px-2 py-1 text-xs shadow'; return new Marker({ element: el }).setLngLat(m.point).addTo(map) })
-    for (const [label, point] of [[singlePoint ? 'Vị trí cần đo' : 'Đầu', start], ['Cuối', end]] as const) if (point) { const el = document.createElement('span'); el.textContent = label + ' · ' + stationKmLabel(point.stationMeters); el.className = 'rounded bg-[var(--foreground)] text-[var(--surface-raised)] px-2 py-1 text-xs'; items.push(new Marker({ element: el }).setLngLat(utm48NToWgs84(...point.metricPoint)).addTo(map)) }
-    return () => { items.forEach(m => m.remove()) }
-  }, [singlePoint, markers, start, end, coords, segments, revision])
-  return <div className="space-y-2"><div ref={container} aria-label="Bản đồ chọn phạm vi lý trình" className="h-[360px] w-full rounded-xl border border-[var(--border)]" />{mapError && <p role="alert">{mapError} <button type="button" className="underline" onClick={() => { setMapError(''); setRevision(n => n + 1) }}>Thử lại bản đồ</button></p>}</div>
 }

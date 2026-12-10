@@ -1010,6 +1010,7 @@ export const acceptanceService = {
           defect_code: `#DEF-${short(it.defectId)}`,
           title: `Hạng mục ${itemNumber}`,
           route_name: routeName,
+          map_read: task ? {task,submission:evidenceMatches ? submission : null,attemptId:attempt?.id ?? null} : undefined,
           chainage: observed != null && Number.isFinite(observed) ? observed + ' m' : 'Chưa có dữ liệu',
           status,
           status_label: STEP_LABEL[step],
