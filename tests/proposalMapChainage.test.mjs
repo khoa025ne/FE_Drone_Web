@@ -120,3 +120,45 @@ test('observed offsets convert on nonlinear calibration and actual origin at bot
   assert.equal(module.exports.chainageAtOffset(chainageReference(g),100).stationMeters,101)
   assert.throws(()=>module.exports.chainageAtOffset(ref,101))
 })
+
+const { snapChainage } = module.exports
+test('integer station snap moves the actual marker using nonzero origin', () => {
+  assert.equal(typeof snapChainage, 'function')
+  const ref=chainageReference({...geometry(),chainageCalibration:null,stationOriginMeters:1})
+  for (const [station,expected] of [[13.8123,14],[13.2,13]]) {
+    const selected=snapChainage(ref,[500000+station-1,1200000])
+    assert.equal(selected.stationMeters,expected)
+    assert.equal(selected.geometricOffsetMeters,expected-1)
+    assert.deepEqual(selected.metricPoint,[500000+expected-1,1200000])
+  }
+})
+test('snap inverts nonlinear calibration without rounding geometric offset', () => {
+  const g=geometry(); g.chainageCalibration.controls[2].stationMeters=1160
+  const ref=chainageReference(g), selected=snapChainage(ref,[500040.4,1200000])
+  assert.equal(selected.stationMeters,1081)
+  assert.equal(selected.geometricOffsetMeters,40.75)
+  assert.deepEqual(selected.metricPoint,[500040.75,1200000])
+  assert.deepEqual(selectedMetricLine(ref,chainageAtStation(ref,1080),selected),[[500040,1200000],[500040.75,1200000]])
+})
+test('snap respects fractional bounds and rejects a range without an integer station', () => {
+  const ref=chainageReference({...geometry(),chainageCalibration:null,stationOriginMeters:0.2})
+  assert.equal(snapChainage(ref,[500000,1200000]).stationMeters,1)
+  assert.equal(snapChainage(ref,[500100,1200000]).stationMeters,100)
+  assert.equal(snapChainage(ref,[500010,1200000],{min:12.2,max:15.8}).stationMeters,13)
+  assert.throws(()=>snapChainage(ref,[500010,1200000],{min:12.2,max:12.8}),/nguyên mét/)
+  const a=snapChainage(ref,[500013,1200000]),b=snapChainage(ref,[500013.2,1200000])
+  assert.throws(()=>validateChainagePick('end',b,a,null))
+})
+
+test('segment containment is evaluated on snapped station after crossing a fractional boundary',()=>{
+ const ref=chainageReference({...geometry(),chainageCalibration:null,stationOriginMeters:1})
+ const segments=[{sequence:1,startStationMeters:1,endStationMeters:13.5},{sequence:2,startStationMeters:13.5,endStationMeters:101}]
+ const click=projectChainage(ref,[500012.49,1200000]),snapped=snapChainage(ref,[500012.49,1200000])
+ assert.equal(segments.find(s=>click.stationMeters>=s.startStationMeters&&click.stationMeters<=s.endStationMeters).sequence,1)
+ assert.equal(snapped.stationMeters,13)
+ const clickAfter=projectChainage(ref,[500012.51,1200000]),snapAfter=snapChainage(ref,[500012.51,1200000])
+ assert.equal(segments.find(s=>clickAfter.stationMeters>=s.startStationMeters&&clickAfter.stationMeters<=s.endStationMeters).sequence,2)
+ assert.equal(snapAfter.stationMeters,14)
+ const crossing=snapChainage(ref,[500012.49,1200000],{min:13.6,max:101})
+ assert.equal(segments.find(s=>crossing.stationMeters>=s.startStationMeters&&crossing.stationMeters<=s.endStationMeters).sequence,2)
+})

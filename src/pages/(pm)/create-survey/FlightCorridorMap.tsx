@@ -15,7 +15,7 @@ interface FlightCorridorMapProps {
   surveySegmentCoords: [number, number][]
   sKm: number
   eKm: number
-  flightDistanceKm: number
+  flightDistanceKm?: number
   accessPoint?: SurveyAccessPoint | null
   pickingAccessPoint?: boolean
   onTogglePickAccessPoint?: () => void
@@ -336,7 +336,7 @@ export const FlightCorridorMap: React.FC<FlightCorridorMapProps> = ({
                 [{currentProject?.code}] {currentProject?.name}
               </div>
               <div className="text-[var(--foreground)] font-bold text-xs break-words tabular-nums">
-                {Number.isFinite(sKm) && Number.isFinite(eKm) ? `Km ${formatKm2(sKm)} → Km ${formatKm2(eKm)} (${formatKm2(flightDistanceKm)} km)` : 'Chưa chọn phạm vi segment'}
+                {Number.isFinite(sKm) && Number.isFinite(eKm) && flightDistanceKm !== undefined && Number.isFinite(flightDistanceKm) ? `Km ${formatKm2(sKm)} → Km ${formatKm2(eKm)} (${formatKm2(flightDistanceKm)} km)` : 'Chưa chọn phạm vi segment'}
               </div>
             </div>
 
@@ -379,7 +379,7 @@ export const FlightCorridorMap: React.FC<FlightCorridorMapProps> = ({
               <span>Cự ly khảo sát</span>
             </div>
             <div className="font-bold text-[var(--foreground)] text-sm mt-0.5 font-mono tabular-nums">
-              {Number.isFinite(sKm) && Number.isFinite(eKm) ? `${formatKm2(flightDistanceKm)} km` : 'Chưa chọn phạm vi'}
+              {flightDistanceKm !== undefined && Number.isFinite(flightDistanceKm) ? `${formatKm2(flightDistanceKm)} km` : 'Chưa chọn phạm vi'}
             </div>
           </div>
 

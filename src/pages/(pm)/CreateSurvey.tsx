@@ -1,3 +1,5 @@
+import { surveyScopeLength, surveyScopeLengthError, surveyScopeProblem, type SurveyScopeIssue } from '../../utils/surveyScope'
+import { SurveyScopeLinks } from './surveys/SurveyScopeLinks'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectWarrantyService } from '../../api/services/projectWarrantyService'
 import { surveyScheduleIssue, surveyTimeAtVietnam, surveyTimeInput, warrantyScheduleContains } from '../../api/services/surveyWarrantySchedule'
@@ -27,7 +29,6 @@ import { surveyMissionQuery, surveyWarrantyKey } from './surveys/surveyMissionQu
 const bandLabels: Record<SurveyScope['targetBand'], string> = {
   SURFACE: 'Mặt đường', LEFT_EDGE: 'Mép trái', RIGHT_EDGE: 'Mép phải',
 }
-const activePlanMessage = 'Đã có kế hoạch khảo sát đang hoạt động cùng tuyến và loại.'
 const createErrorLabels = new Map([
   ['survey_source_scope_invalid', 'Phạm vi khảo sát không còn hợp lệ. Hãy kiểm tra lại tuyến, bộ phân đoạn và dải khảo sát.'],
   ['survey_plan_state_conflict', 'Trạng thái hiện tại của kế hoạch chưa cho phép tạo nhiệm vụ.'],
@@ -66,7 +67,7 @@ export const CreateSurvey: React.FC = () => {
   const [date, setDate] = useState<string>('')
   const [dueAt,setDueAt]=useState('')
   const [commandBusy,setCommandBusy]=useState(false),[commandReload,setCommandReload]=useState(0)
-  const [conflict,setConflict]=useState<{plans:{id:string;status:string;plannedAt?:string}[];correlationId?:string}|null>(null)
+  const [conflict,setConflict]=useState<SurveyScopeIssue | null>(null)
   const [verified,setVerified]=useState<{scope:string;result:Awaited<ReturnType<typeof surveyCreateCommands.run>>}|null>(null)
   const [showResult,setShowResult]=useState(false)
   const notified=useRef(new Set<string>())
@@ -238,20 +239,22 @@ export const CreateSurvey: React.FC = () => {
     setEndKm(value)
     if (value !== endKm) clearAccessPointOnScopeChange('Đã xóa điểm tiếp cận do đổi phạm vi lý trình. Vui lòng chọn lại nếu cần.')
   }
-  let scopeError='', scopeSummary=''
+  let scopeError='', scopeSummary='', selectedLength: number | undefined
   try {
     if (currentProject) {
       const scope = scopeForStations(currentProject, startKm, endKm, targetBand)
-      scopeSummary = 'Phạm vi đã chọn: ' + bandLabels[scope.targetBand] + ' · ' + scope.segmentIds.length + ' phân đoạn'
+      selectedLength = surveyScopeLength([scope], currentProject.serverSet ? [currentProject.serverSet] : [])
+      scopeError = surveyScopeLengthError(selectedLength)
+      scopeSummary = 'Phạm vi khảo sát: ' + selectedLength.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) + ' / 3.000 m · ' + bandLabels[scope.targetBand] + ' · ' + scope.segmentIds.length + ' phân đoạn'
     }
-  } catch {
-    scopeError = 'Chọn dải khảo sát và mốc lý trình đầu, cuối theo các phân đoạn đã công bố.'
+  } catch (error) {
+    scopeError = error instanceof Error ? error.message : 'Chọn các phân đoạn đã công bố.'
   }
   const gsdCmPx = 'Chưa được contract hỗ trợ'
 
   const sKm = startKm.trim() ? Number(startKm) : Number.NaN
   const eKm = endKm.trim() ? Number(endKm) : Number.NaN
-  const flightDistanceKm = Number.isFinite(sKm) && Number.isFinite(eKm) && eKm > sKm ? eKm - sKm : 0
+  const flightDistanceKm = selectedLength === undefined ? undefined : selectedLength / 1000
 
   const fullRouteCoords = currentProject?.defaultCoords || []
   const surveySegmentCoords = useMemo(() => {
@@ -405,10 +408,8 @@ export const CreateSurvey: React.FC = () => {
     } catch (error: any) {
       if (selected !== submitSelection.current) return
       reportSurveyCreateError('Gửi yêu cầu', error)
-      const status = error?.response?.status
       const data = error?.response?.data
       const code = data?.code
-      const correlationId = data?.correlationId as string | undefined
       const scheduleIssue = surveyScheduleIssue(error)
       const phase = error?.surveyPhase || pendingCommand?.phase
       const fallback = phase === 'PLAN' ? 'Chưa xác nhận được kết quả tạo kế hoạch khảo sát.'
@@ -417,26 +418,12 @@ export const CreateSurvey: React.FC = () => {
             : 'Không hoàn tất được bước kiểm tra yêu cầu khảo sát.'
 
       const scheduleField = scheduleIssue?.field ?? ''
-      const activePlanConflict = status === 409 && error?.surveyPhase === 'PLAN' && code === 'survey_active_plan_conflict'
-      setScheduleField(activePlanConflict || surveyType !== 'PERIODIC' && ['warrantyId', 'recurrence'].includes(scheduleField) ? '' : scheduleField)
-      let message = scheduleIssue?.hint || createErrorLabels.get(code) ||
+      const scopeIssue = surveyScopeProblem(error)
+      setConflict(scopeIssue)
+      setScheduleField(surveyType !== 'PERIODIC' && ['warrantyId', 'recurrence'].includes(scheduleField) ? '' : scheduleField)
+      const message = scopeIssue?.message || scheduleIssue?.hint || createErrorLabels.get(code) ||
         (!sentScope && (conflictReason || scopeError) ? conflictReason || scopeError : fallback)
 
-      if (activePlanConflict) message = activePlanMessage
-      if (activePlanConflict && data?.existingPlanId) {
-        setConflict({ plans: [{ id: String(data.existingPlanId), status: String(data.existingPlanStatus || '') }], correlationId })
-      } else if (status === 409 && error?.surveyPhase === 'PLAN' && sentScope && !scheduleIssue && !createErrorLabels.has(code)) {
-        let plans: Awaited<ReturnType<typeof surveyCreateCommands.activePlansForScope>> = []
-        try {
-          plans = await surveyCreateCommands.activePlansForScope(currentProject.parentProjectId, sentScope)
-          if (!activePlanConflict && plans.length) message = 'Có kế hoạch đang hoạt động trong phạm vi đã chọn. Hãy mở để đối chiếu.'
-        } catch (readError) {
-          reportSurveyCreateError('Đối chiếu kế hoạch hiện có', readError)
-          if (!activePlanConflict) message = 'Không đối chiếu được kế hoạch đang hoạt động trong phạm vi đã chọn.'
-        }
-        if (selected !== submitSelection.current) return
-        setConflict({ plans, correlationId })
-      }
       const extractedServerFields = extractServerFieldErrors(error, {
         scope: ['scope'],
         surveyType: ['surveyType'],
@@ -709,7 +696,7 @@ export const CreateSurvey: React.FC = () => {
             conflictReason={conflictReason}
             errorMessage={['plannedAt','dueAt','operatorId','recurrence','warrantyId'].includes(scheduleField) ? null : submitError}
             onClearError={() => { setSubmitError(null); setScheduleField(''); setConflict(null) }}
-            errorActions={conflict&&conflict.plans.length?<div className="flex flex-wrap gap-2">{conflict.plans.map(p=><button key={p.id} type="button" onClick={()=>navigate(`/pm/surveys?surveyRecordId=${encodeURIComponent(p.id)}&surveyRecordKind=PLAN`)} className="text-xs underline text-[var(--accent-ink)] cursor-pointer">Xem kế hoạch hiện có</button>)}</div>:undefined}
+            errorActions={conflict ? <SurveyScopeLinks issue={conflict} /> : undefined}
             onSubmit={handleSubmit}
             onCancel={() => { void handleCancel() }}
           />

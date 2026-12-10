@@ -42,7 +42,7 @@ const scheduleErrors: Record<string, string> = {
   survey_warranty_selection_required: 'Chọn hồ sơ bảo hành có hiệu lực cho phạm vi đã chọn.',
   survey_recurrence_invalid: 'Kiểm tra chu kỳ, kế hoạch và hồ sơ bảo hành.',
   survey_recurrence_empty: 'Chu kỳ không có lượt hợp lệ trong thời hạn bảo hành.',
-  survey_schedule_conflict: 'Trùng lịch hoặc còn kế hoạch hoạt động trên cùng tuyến và loại khảo sát.',
+  survey_schedule_conflict: 'Lịch khảo sát xung đột. Hãy kiểm tra lượt liên quan.',
   survey_occurrence_materialized: 'Lượt đã có kế hoạch riêng. Đọc lại lịch và xác nhận dời kế hoạch của lượt.',
   survey_scope_incompatible: 'Phạm vi của lượt này chưa hỗ trợ dời lịch.',
   survey_task_plan_mismatch: 'Phạm vi hoặc loại nhiệm vụ không khớp kế hoạch.',

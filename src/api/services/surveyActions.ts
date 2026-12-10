@@ -52,11 +52,11 @@ export const canMoveUnmaterializedOccurrence = (row: { surveyPlanId: string | nu
 const rejectedScheduleValidation = new Set([
   'survey_validation_failed', 'survey_time_range_invalid', 'survey_outside_warranty',
   'survey_warranty_required', 'survey_warranty_selection_required', 'survey_recurrence_invalid',
-  'survey_recurrence_empty',
+  'survey_recurrence_empty', 'survey_scope_length_exceeded',
 ])
 const rejectedScheduleConflicts = new Set([
   'survey_schedule_conflict', 'survey_occurrence_materialized', 'survey_task_plan_mismatch',
-  'survey_plan_state_conflict', 'survey_source_scope_invalid',
+  'survey_plan_state_conflict', 'survey_source_scope_invalid', 'survey_scope_overlap', 'survey_scope_comparison_required',
 ])
 const rejectedFirstScheduleCodes = new Set([
   'validation_error', 'access_forbidden', 'precondition_failed', 'precondition_required', 'survey_scope_incompatible',
@@ -67,6 +67,7 @@ function scheduleRejection(error: unknown, replay: boolean): string | undefined 
   const { status, data } = error.response
   const code = data?.code
   if (typeof code !== 'string') return
+  if (replay && ['survey_scope_length_exceeded','survey_scope_overlap','survey_scope_comparison_required','survey_source_scope_invalid'].includes(code)) return
   if (status === 422 && rejectedScheduleValidation.has(code) ||
       status === 409 && rejectedScheduleConflicts.has(code) ||
       status === 412 && code === 'concurrency_conflict' ||
@@ -189,6 +190,10 @@ export const surveyActions = {
           sessionStorage.setItem(storage, JSON.stringify(command))
         } catch (error) {
           const rejection = scheduleRejection(error, !!held)
+          if (rejection && ['survey_scope_length_exceeded','survey_scope_overlap','survey_scope_comparison_required','survey_source_scope_invalid'].includes(rejection)) {
+            sessionStorage.removeItem(storage)
+            throw error
+          }
           if (rejection) {
             command.rejected = rejection
             sessionStorage.setItem(storage, JSON.stringify(command))
@@ -320,6 +325,7 @@ export const surveyActions = {
         ...(input.dueAt ? { dueAt: /(?:Z|[+-]\d{2}:\d{2})$/.test(input.dueAt) ? input.dueAt : surveyTimeAtVietnam(input.dueAt) } : {}),
       }
       let command = pendingSurveySupplement(projectId, taskId)
+      const replay = !!command
       if (command && (command.datasetId !== datasetId || JSON.stringify(command.body) !== JSON.stringify(body))) {
         throw new Error('Giữ nguyên nội dung yêu cầu bay bổ sung đang chờ đối chiếu.')
       }
@@ -369,7 +375,9 @@ export const surveyActions = {
           const status = error.response?.status
           const code = error.response?.data?.code
           if (status === 412 || status === 409 && code === 'survey_invalid_state_transition' ||
-              status === 422 && code === 'survey_supplement_due_at_required') sessionStorage.removeItem(storage)
+              status === 422 && code === 'survey_supplement_due_at_required' ||
+              !replay && (status === 422 && code === 'survey_scope_length_exceeded' ||
+              status === 409 && ['survey_scope_overlap','survey_scope_comparison_required','survey_source_scope_invalid'].includes(code))) sessionStorage.removeItem(storage)
         }
         throw error
       }

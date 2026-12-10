@@ -109,3 +109,15 @@ export function chainageAtOffset(reference: ReturnType<typeof chainageReference>
 export function selectedMetricLine(reference: ReturnType<typeof chainageReference>, start: ChainageSelection, end: ChainageSelection): Point[] {
   return [start.metricPoint, ...reference.coords.filter((_,i) => reference.offsets[i] > start.geometricOffsetMeters && reference.offsets[i] < end.geometricOffsetMeters), end.metricPoint]
 }
+
+/** Snap station, then invert the verified reference so the visible marker and payload agree. */
+export function snapChainage(reference: ReturnType<typeof chainageReference>, point: Point, bounds?: { min: number; max: number }): ChainageSelection {
+  const projected = projectChainage(reference, point)
+  const first = reference.stationOriginMeters ?? reference.controls[0].stationMeters
+  const last = reference.stationOriginMeters !== undefined ? first + reference.offsets.at(-1)! : reference.controls.at(-1)!.stationMeters
+  if (bounds && ![bounds.min, bounds.max].every(Number.isFinite)) throw new Error('Phạm vi lý trình không hợp lệ.')
+  const min = Math.ceil(Math.max(first, bounds?.min ?? first))
+  const max = Math.floor(Math.min(last, bounds?.max ?? last))
+  if (min > max) throw new Error('Phạm vi này không có mốc nguyên mét hợp lệ. Hãy chọn phạm vi khác.')
+  return chainageAtStation(reference, Math.max(min, Math.min(max, Math.round(projected.stationMeters))))
+}

@@ -82,6 +82,7 @@ test('formatKm2 rounds displayed chainage and distance to 2 decimal places', () 
 const cmdSources = await Promise.all([
   '../src/api/versionEtag.ts',
   '../src/api/services/surveyActions.ts',
+  '../src/utils/surveyScope.ts',
   '../src/api/services/surveyCreateCommands.ts',
 ].map(p => readFile(new URL(p, import.meta.url), 'utf8')))
 
@@ -132,7 +133,7 @@ globalThis.surveyAccessPointCommandFixture = {
       return [{
         id: 'route-1',
         routeVersionId: 'rv-1',
-        serverSet: { id: 'ss-1', segments: [{ id: 'seg-1' }] },
+        serverSet: { id: 'ss-1', routeVersionId: 'rv-1', segments: [{ id: 'seg-1', fromOffsetMeters: 0, toOffsetMeters: 100 }] },
       }]
     },
     async detail(projectId, id, kind) {

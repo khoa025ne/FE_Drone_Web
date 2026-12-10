@@ -1,3 +1,4 @@
+import { repairScopeDecimalError } from '../../../utils/repairScopeDecimal'
 import { fastTrackTypeName, fastTrackCrewLabel } from './defectPresentation'
 import { useDefectTypeNames } from '../../../api/services/defectTypeNames'
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react'
@@ -96,6 +97,7 @@ export const DefectDetailModal: React.FC<DefectDetailModalProps> = ({
     setPreparing(true);setPrepareError('')
     try {
       if (!pending && !chainage.canSubmit) throw new Error(chainage.status || chainage.errors.fromMeters || chainage.errors.toMeters || 'Nhập đủ lý trình từ và đến.')
+      if (!pending) { const decimalError = repairScopeDecimalError(form); if (decimalError) throw new Error(decimalError) }
       if (!heldInput && !chosenPolicy) throw new Error('Chọn checklist từ chính sách đã ban hành của đúng loại khiếm khuyết.')
       if (!heldScope && (!form.offsetFromMeters || !form.offsetToMeters)) throw new Error('Nhập độ lệch từ và đến.')
       const result = await fastTrackService.prepareItem(detailDefect,heldInput ?? {

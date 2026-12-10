@@ -1,3 +1,5 @@
+import { surveyScopeProblem, type SurveyScopeIssue } from '../../../utils/surveyScope'
+import { SurveyScopeLinks } from './SurveyScopeLinks'
 import { surveyScheduleIssue } from '../../../api/services/surveyWarrantySchedule'
 import React, { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -54,6 +56,7 @@ export const SurveyRecordActions: React.FC<{ record: SurveyRecord; description: 
   const guard = useSubmitGuard()
   const showToast = useToastStore(state => state.show)
   const [error, setError] = useState('')
+  const [scopeIssue, setScopeIssue] = useState<SurveyScopeIssue | null>(null)
   const [errorField, setErrorField] = useState('')
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [submitAttempted, setSubmitAttempted] = useState(false)
@@ -150,7 +153,7 @@ export const SurveyRecordActions: React.FC<{ record: SurveyRecord; description: 
         return
       }
     }
-    setBusy(true); setError(''); setErrorField(''); setMessage(''); setChildId('')
+    setScopeIssue(null); setBusy(true); setError(''); setErrorField(''); setMessage(''); setChildId('')
     try { sessionStorage.removeItem(memo) } catch { /* không bắt buộc */ }
     let createdChild = ''
     try {
@@ -190,6 +193,8 @@ export const SurveyRecordActions: React.FC<{ record: SurveyRecord; description: 
         onDone()
         return
       }
+      const scopeProblem = surveyScopeProblem(e)
+      setScopeIssue(scopeProblem)
       const issue = surveyScheduleIssue(e)
       const serverFields = extractServerFieldErrors(e, {
         operatorId: ['operatorId'],
@@ -202,7 +207,7 @@ export const SurveyRecordActions: React.FC<{ record: SurveyRecord; description: 
       const fields = reschedule ? ['plannedAt', 'reason', 'warrantyId'] : act === 'reassign' ? ['dueAt', 'operatorId', 'reason'] : ['dueAt', 'operatorId', 'reason', 'scope']
       const resolvedField = issue?.field && fields.includes(issue.field) ? issue.field : (firstServerKey ?? '')
       setErrorField(resolvedField)
-      const notice = (firstServerKey && serverFields[firstServerKey]) || (e instanceof SurveyOccurrenceRefreshRequired && !e.refreshed
+      const notice = scopeProblem?.message || (firstServerKey && serverFields[firstServerKey]) || (e instanceof SurveyOccurrenceRefreshRequired && !e.refreshed
         ? `${issue?.hint || 'Lệnh đã bị từ chối.'} Chưa đọc lại được lịch. Hãy thử đối chiếu lại.`
         : issue?.hint || (isTask ? 'Chưa xác nhận được kết quả cập nhật nhiệm vụ.' : 'Chưa xác nhận được kết quả cập nhật kế hoạch.'))
       setError(notice)
@@ -313,6 +318,7 @@ export const SurveyRecordActions: React.FC<{ record: SurveyRecord; description: 
         placeholder="Nhập lý do thực hiện thao tác…"
       />}
       {noOtherOperator && <p role="alert" className="rg-alert rg-alert-warn text-xs">Không có người điều khiển thiết bị bay nào khác trong dự án để giao lại. Nhiệm vụ vẫn giữ người điều khiển hiện tại; không thể xác nhận giao lại.</p>}
+      <SurveyScopeLinks issue={scopeIssue} />
       <Feedback error={errorField ? undefined : error} message={message} />
       <div className="rg-footer">
         <PanelButton disabled={busy} onClick={() => setOpen(false)}>Thu gọn</PanelButton>

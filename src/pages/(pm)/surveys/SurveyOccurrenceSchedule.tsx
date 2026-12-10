@@ -1,3 +1,5 @@
+import { surveyScopeProblem, type SurveyScopeIssue } from '../../../utils/surveyScope'
+import { SurveyScopeLinks } from './SurveyScopeLinks'
 import { useState } from 'react'
 import { useCaseNavigationState } from '../ai-review/CaseNavigationGuard'
 import { useQuery } from '@tanstack/react-query'
@@ -20,6 +22,7 @@ export function SurveyOccurrenceSchedule({ record, editable, onDone }: { record:
   const [plannedAt, setPlannedAt] = useState('')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
+  const [scopeIssue, setScopeIssue] = useState<SurveyScopeIssue | null>(null)
   const [errorField, setErrorField] = useState('')
   const [touched, setTouched] = useState<Record<string, boolean>>({})
   const [submitAttempted, setSubmitAttempted] = useState(false)
@@ -126,7 +129,7 @@ export function SurveyOccurrenceSchedule({ record, editable, onDone }: { record:
         }
       }
     }
-    setError(''); setErrorField(''); setBusy(true)
+    setError(''); setErrorField(''); setScopeIssue(null); setBusy(true)
     try {
       await surveyActions.scheduleOccurrence(record.projectId, record.id, selection.id, selection.action === 'assign'
         ? { operatorId: operator, dueAt: dueAt || undefined }
@@ -137,12 +140,14 @@ export function SurveyOccurrenceSchedule({ record, editable, onDone }: { record:
       onDone()
     } catch (err) {
       if (useAuthStore.getState().authEpoch !== epoch) return
+      const scopeProblem = surveyScopeProblem(err)
+      setScopeIssue(scopeProblem)
       const issue = surveyScheduleIssue(err)
       const serverFields = extractServerFieldErrors(err, { operatorId: ['operatorId'], dueAt: ['dueAt'], plannedAt: ['plannedAt'], reason: ['reason'] })
       const firstServerKey = (Object.keys(serverFields) as Array<keyof typeof serverFields>).find(k => serverFields[k])
       const fields = selection.action === 'assign' ? ['dueAt', 'operatorId'] : ['plannedAt', 'reason']
       setErrorField(issue?.field && [...fields, 'warrantyId', 'occurrenceId'].includes(issue.field) ? issue.field : (firstServerKey ?? ''))
-      const notice = (firstServerKey && serverFields[firstServerKey]) || (err instanceof SurveyOccurrenceRefreshRequired && !err.refreshed
+      const notice = scopeProblem?.message || (firstServerKey && serverFields[firstServerKey]) || (err instanceof SurveyOccurrenceRefreshRequired && !err.refreshed
         ? `${issue?.hint || 'Lệnh đã bị từ chối.'} Chưa đọc lại được lịch. Hãy thử đối chiếu lại.`
         : issue?.hint || 'Chưa xác nhận được kết quả cập nhật lượt khảo sát.')
       setError(notice)
@@ -165,7 +170,7 @@ export function SurveyOccurrenceSchedule({ record, editable, onDone }: { record:
     setDueAt(assignment?.dueAt ?? '')
     setPlannedAt(postponement?.plannedAt ?? '')
     setReason(postponement?.reason ?? '')
-    setSelection({id,action}); setError(''); setErrorField(''); setTouched({}); setSubmitAttempted(false)
+    setSelection({id,action}); setError(''); setErrorField(''); setScopeIssue(null); setTouched({}); setSubmitAttempted(false)
   }
 
   if (!record.occurrences?.length) return null
@@ -230,6 +235,7 @@ export function SurveyOccurrenceSchedule({ record, editable, onDone }: { record:
             {outside && !resolvedErr(selection.action === 'postpone' ? 'plannedAt' : 'dueAt') && <p role="alert" className="text-[var(--danger)]">Thời gian vượt giới hạn của hồ sơ bảo hành đã gắn.</p>}
             {errorField === 'warrantyId' && <div>Hồ sơ bảo hành gắn với lượt{fieldFeedback('warrantyId')}</div>}
             {fieldFeedback('occurrenceId')}
+            <SurveyScopeLinks issue={scopeIssue} />
             {error && !errorField && <p role="alert" className="text-[var(--danger)]">{error}</p>}
             <button type="button" className="rg-btn" {...fieldAttributes('occurrenceId')} disabled={busy} onClick={() => { void submit() }}>
               {heldSelection ? 'Đối chiếu lệnh đã gửi' : selection.action === 'assign' ? 'Xác nhận giao nhiệm vụ' : 'Xác nhận dời lượt'}

@@ -289,7 +289,8 @@ test('command-layer guards block past plannedAt, dueAt <= plannedAt, and >1000-c
   const sources = await Promise.all([
     '../src/api/versionEtag.ts',
     '../src/api/services/surveyActions.ts',
-    '../src/api/services/surveyCreateCommands.ts',
+    '../src/utils/surveyScope.ts',
+  '../src/api/services/surveyCreateCommands.ts',
   ].map(p => readFile(new URL(p, import.meta.url), 'utf8')))
   const { code } = await transform(sources.map(s => s.replace(/^import .+$/gm, '')).join('\n'), { loader: 'ts', format: 'esm' })
 
@@ -319,7 +320,7 @@ test('command-layer guards block past plannedAt, dueAt <= plannedAt, and >1000-c
     surveyPlanningService: {
       async operators() { return [{ id: 'op-1', name: 'Op 1' }] },
       async projects() { return [{ projectId: 'p1', projectCode: 'P1', name: 'P1' }] },
-      async routes() { return [{ id: 'r1', routeVersionId: 'rv-1', serverSet: { id: 'ss-1', segments: [{ id: 'seg-1' }] } }] },
+      async routes() { return [{ id: 'r1', routeVersionId: 'rv-1', serverSet: { id: 'ss-1', routeVersionId: 'rv-1', segments: [{ id: 'seg-1', fromOffsetMeters: 0, toOffsetMeters: 100 }] } }] },
       async detail(projectId, id, kind) {
         if (kind === 'PLAN') return { id, projectId, status: 'IN_PROGRESS', plannedAt: '2025-01-01T01:00:00.000Z', scope, version: 'v1' }
         return { id, projectId, status: 'ASSIGNED', plannedAt: futurePlannedIso, scope, operatorId: 'op-1', version: 'v1' }

@@ -1,3 +1,4 @@
+import { repairScopeDecimalError } from '../../../utils/repairScopeDecimal'
 import React, { useEffect, useState } from 'react'
 import { Send, Wrench } from 'lucide-react'
 import { Button as ArcButton } from '@/components/arc/button/button'
@@ -68,6 +69,7 @@ export const CreateProposalModal: React.FC<CreateProposalModalProps> = ({
     setOpenedSource(undefined)
   }, [isCreateModalOpen, sourceKey])
   const bounds = createApi?.chainage.bounds
+  const decimalError = createApi && !createApi.locked && repairScopeDecimalError(createApi.fields)
 
   return (
     <PageModalSlot
@@ -84,6 +86,7 @@ export const CreateProposalModal: React.FC<CreateProposalModalProps> = ({
       <div className="rg-holo-card p-6 space-y-5 text-xs">
         <div className={picked ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-6' : ''}>
           <div className="space-y-5 min-w-0">
+            {decimalError && createApi && [createApi.fields.fromMeters, createApi.fields.toMeters, createApi.fields.offsetFromMeters, createApi.fields.offsetToMeters].every(value => String(value).trim() !== '') && <p role="alert" className="text-[var(--danger)]">{decimalError}</p>}
             {createApi?.error && <ErrorState title="Lỗi tạo gói đề xuất" message={createApi.error} />}
             {createApi?.onResumeOriginal && (
               <ArcButton type="button" variant="secondary" size="sm" onClick={createApi.onResumeOriginal}>
@@ -368,7 +371,7 @@ export const CreateProposalModal: React.FC<CreateProposalModalProps> = ({
             size="sm"
             loading={Boolean(createApi?.busy)}
             disabled={Boolean(
-              createApi && (createApi.busy || (!createApi.locked && !createApi.chainage.canSubmit)),
+              createApi && (createApi.busy || (!createApi.locked && (!createApi.chainage.canSubmit || !!decimalError))),
             )}
             onClick={() => handleSaveDraft(true)}
           >

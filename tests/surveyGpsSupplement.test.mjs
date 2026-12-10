@@ -135,3 +135,30 @@ test('supplement journal is only visible to the authenticated PM that sent it', 
   f.state.user.id = 'pm'
   assert.deepEqual(f.pending(), original)
 })
+
+for (const [status, code] of [[422,'survey_scope_length_exceeded'],[409,'survey_scope_overlap'],[409,'survey_scope_comparison_required'],[409,'survey_source_scope_invalid']]) {
+  test('scope rejection '+code+' preserves ProblemDetails and releases only a fresh supplement', async () => {
+    const f=fixture(), error=Object.assign(new Error(code),{response:{status,data:{code,taskId:a}}})
+    f.setSend(async()=>{throw error})
+    await assert.rejects(f.post(),e=>e===error)
+    assert.equal(f.pending(),null)
+    const busy=Object.assign(new Error('busy'),{response:{status:503,data:{code:'survey_scope_busy'}}})
+    f.setSend(async()=>{throw busy})
+    await assert.rejects(f.post(),e=>e===busy)
+    const saved=f.pending()
+    f.setSend(async()=>{throw error})
+    await assert.rejects(f.post(),e=>e===error)
+    assert.deepEqual(f.pending(),saved)
+    assert.deepEqual(f.posts.at(-1),f.posts.at(-2))
+  })
+}
+test('503 supplement retry preserves payload/key and does not block another source task', async()=>{
+  const f=fixture(), busy=Object.assign(new Error('busy'),{response:{status:503,data:{code:'survey_scope_busy'}}})
+  f.setSend(async()=>{throw busy});await assert.rejects(f.post(),e=>e===busy)
+  f.setSend(async()=>({status:201,data:{supplementTaskId:c},headers:{}}))
+  await f.post(b)
+  assert.ok(f.pending())
+  f.setSend(async()=>({status:201,data:{supplementTaskId:b},headers:{}}))
+  await f.post()
+  assert.deepEqual(f.posts[0],f.posts[2])
+})

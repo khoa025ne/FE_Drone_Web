@@ -410,7 +410,7 @@ export const CreateSurveyForm: React.FC<CreateSurveyFormProps> = ({
           <Button
             type={resultVerified ? 'button' : 'submit'}
             onClick={resultVerified ? onViewResult : undefined}
-            disabled={commandBusy || !!commandBlockedReason || (!recoveryLabel && !currentProject.hasAlignment)}
+            disabled={commandBusy || !!commandBlockedReason || (!recoveryLabel && (!currentProject.hasAlignment || !!scopeError))}
             title={
               commandBlockedReason || (!currentProject.hasAlignment
                 ? 'Dự án chưa có tim tuyến kỹ thuật để lập kế hoạch bay'
