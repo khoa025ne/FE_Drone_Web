@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Map, Marker, NavigationControl, getMapLibreStyle } from '../../utils/maplibre'
+import { Map, Marker, NavigationControl, Popup, getMapLibreStyle } from '../../utils/maplibre'
 import { utm48NToWgs84, wgs84ToUtm48N } from '../../api/services/alignmentService'
 import type { SegmentGeometry } from '../../api/services/segmentSetService'
 import type { GeoJSONSource } from 'maplibre-gl'
@@ -120,24 +120,40 @@ export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady,
       const same = readOnly && groups.find(g => g[0].point[0] === marker.point[0] && g[0].point[1] === marker.point[1])
       if (same) same.push(marker); else groups.push([marker])
     }
+    const popups: Popup[] = []
     const items = groups.map(group => {
       const element = document.createElement('div')
       element.className = 'flex flex-col items-center gap-1'
       for (const m of group) {
-        const el = document.createElement(m.onClick ? 'button' : 'span')
+        const sourceDot = !readOnly && !m.defect && !m.crew
+        const el = document.createElement(sourceDot || m.onClick ? 'button' : 'span')
         if (el instanceof HTMLButtonElement) el.type = 'button'
         el.textContent = readOnly ? m.label : m.defect ? 'Khiếm khuyết' : m.crew ? 'Crew đo — tham khảo' : 'GPS nguồn — tham khảo'
         el.title = m.label
         el.className = 'rounded border bg-[var(--surface-raised)] text-[var(--foreground)] px-2 py-1 text-xs shadow'
         if (m.color) { el.style.borderColor = m.color; el.style.borderWidth = '3px'; el.style.borderLeftWidth = '8px' }
         if (m.active) { el.style.outline = `3px solid ${m.color ?? '#2563eb'}`; el.style.outlineOffset = '3px'; el.setAttribute('aria-pressed','true') }
-        if (m.onClick) el.addEventListener('click', event => { event.stopPropagation(); m.onClick?.() })
+        if (sourceDot) {
+          el.textContent = ''
+          el.removeAttribute('title')
+          el.setAttribute('aria-label', m.label)
+          el.className = 'cursor-pointer rounded-full shadow'
+          el.style.cssText = 'width:14px;height:14px;padding:0;border:2px solid white;background:#ef4444;box-sizing:border-box'
+          const popup = new Popup({ offset: 10 }).setLngLat(m.point).setText(m.label)
+          popups.push(popup)
+          el.addEventListener('click', event => {
+            event.stopPropagation()
+            popups.forEach(p => p.remove())
+            popup.addTo(map)
+            m.onClick?.()
+          })
+        } else if (m.onClick) el.addEventListener('click', event => { event.stopPropagation(); m.onClick?.() })
         element.appendChild(el)
       }
       return new Marker({ element }).setLngLat(group[0].point).addTo(map)
     })
     for (const [label, point] of [[singlePoint ? 'Vị trí cần đo' : 'Đầu', start], ['Cuối', end]] as const) if (point) { const el = document.createElement('span'); el.textContent = label + ' · ' + stationKmLabel(point.stationMeters); el.className = 'rounded bg-[var(--foreground)] text-[var(--surface-raised)] px-2 py-1 text-xs'; items.push(new Marker({ element: el }).setLngLat(utm48NToWgs84(...point.metricPoint)).addTo(map)) }
-    return () => { items.forEach(m => m.remove()) }
+    return () => { popups.forEach(p => p.remove()); items.forEach(m => m.remove()) }
   }, [singlePoint, markers, start, end, coords, segments, revision])
   return <div className="space-y-2"><div ref={container} aria-label={readOnly ? "Bản đồ vị trí nhiệm vụ" : "Bản đồ chọn phạm vi lý trình"} className="h-[360px] w-full rounded-xl border border-[var(--border)]" />{mapError && <p role="alert">{mapError} <button type="button" className="underline" onClick={() => { setMapError(''); setRevision(n => n + 1) }}>Thử lại bản đồ</button></p>}</div>
 }

@@ -225,7 +225,13 @@ export const DeclareConstructionModal: React.FC<DeclareConstructionModalProps> =
                 {key === 'NORMAL_OFFLINE_EVIDENCE_V1' ? 'Normal theo chứng cứ Offline' : key === 'FT_SIGNED_EVIDENCE_REVIEW_V1' ? 'Fast Track theo chứng cứ ký Offline' : 'Fast Track theo kết quả đối soát thời gian'}
               </option>)}
             </select>
-            {options.map(([key, value]) => !!value?.missingReasons?.length && <p key={key} className="text-[var(--text-secondary)]">
+            {variant === 'fast-track-review' ? options.some(([, value]) => !!value?.missingReasons?.length) && <p className="text-[var(--text-secondary)]">
+              Căn cứ Offline chưa đủ điều kiện: {[...new Set(options.flatMap(([, value]) => value?.missingReasons ?? []).map(reason =>
+                reason === 'fast_track_offline_execution_source_required'
+                  ? 'Chưa đủ căn cứ thi công Offline để thẩm định theo cách này.'
+                  : missingReasonText(reason)
+              ))].join('; ')}
+            </p> : options.map(([key, value]) => !!value?.missingReasons?.length && <p key={key} className="text-[var(--text-secondary)]">
               Căn cứ Offline chưa đủ điều kiện: {value.missingReasons.map(missingReasonText).join('; ')}
             </p>)}
             {selected && labels.map((label, index) => <label key={label} className="flex items-start gap-2">

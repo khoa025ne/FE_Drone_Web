@@ -333,11 +333,6 @@ async function readCandidateState(projectId: string, detectionId: string, initia
   const useDisposition = supervisor || mode === 'list'
   if (useAuthStore.getState().authEpoch !== authEpoch) throw new Error('Phiên đã thay đổi; bỏ dữ liệu AI cũ.')
   if (useDisposition && !facts.disposition?.decisionId) return { facts, decision: null }
-  // REAL facts and current-decision read the same source head. Require both fields to be explicitly null.
-  if (mode === 'real-review' && user?.role === 'PROJECT_MANAGER' && facts.mode === 'REAL' &&
-      facts.schemaVersion === 'anh02.ai-candidate.v1' && facts.disposition === null && facts.dispositionVersion === null) {
-    return { facts, decision: null }
-  }
   try {
     const decision = useDisposition
       ? await surveyService.getCandidateDecision(projectId, facts.disposition!.decisionId, signal)

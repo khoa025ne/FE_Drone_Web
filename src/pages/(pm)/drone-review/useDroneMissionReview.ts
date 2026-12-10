@@ -379,6 +379,13 @@ const isBaselineLocked = isLockedSuccess
     notify('success', message, 'amber')
     try {
       await updating
+      if (decisionCurrent() && session === reviewSession.current) {
+        void queryClient.invalidateQueries({
+          queryKey: ['ai-review-candidate', epoch, actor?.id, actor?.role, item.projectId],
+          predicate: query => query.queryKey.at(-1) === item.id,
+          refetchType: 'none',
+        })
+      }
     } catch (error) {
       console.warn('Không tải được chi tiết khiếm khuyết liên quan', error)
       if (decisionCurrent() && session === reviewSession.current) {
