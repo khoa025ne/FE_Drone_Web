@@ -83,7 +83,7 @@ function MeasurementDefectDialog({ option, names, repairProfiles, onClose }: {
             { k: 'Loại lỗi', v: fastTrackTypeName(defect.defectTypeCode, names) },
             { k: 'Mức độ nghiêm trọng', v: severityLabel(defect.severity) },
             { k: 'Trạng thái', v: drawerStatus(defect.status) },
-            { k: 'GPS khiếm khuyết', v: gps ? `${gps.lat}, ${gps.lng}` : (sourceGps?.id === option.id && sourceGps.gps) || 'Chưa xác định' },
+            { k: 'GPS khiếm khuyết', v: (sourceGps?.id === option.id && sourceGps.gps) || (gps ? `${gps.lat}, ${gps.lng}` : 'Chưa xác định') },
           ]} />
         </div>
       )}

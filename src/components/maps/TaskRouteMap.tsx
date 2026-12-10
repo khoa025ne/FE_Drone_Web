@@ -5,13 +5,14 @@ import type { SegmentGeometry } from '../../api/services/segmentSetService'
 import type { GeoJSONSource } from 'maplibre-gl'
 import { exportError } from '../../api/services/projectExportService'
 import { chainageReference, selectedMetricLine, stationKmLabel, type ChainageSelection } from '../../utils/proposalMapChainage'
-export type RouteGpsMarker = { point: [number,number]; label: string; defect?: boolean; crew?: boolean; color?: string; onClick?: () => void }
-export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady, reference, start, end, onPick, readOnly = false }: {
+export type RouteGpsMarker = { point: [number,number]; label: string; defect?: boolean; crew?: boolean; color?: string; active?: boolean; onClick?: () => void }
+export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady, reference, start, end, onPick, readOnly = false, navigation }: {
   singlePoint: boolean
   coords: [number, number][]
   segments: SegmentGeometry[]
   sourcesReady: boolean; reference: ReturnType<typeof chainageReference> | null
   markers: RouteGpsMarker[]; start: ChainageSelection | null; end: ChainageSelection | null
+  navigation?: { points: [number, number][] }
   readOnly?: boolean
   onPick: (point: [number, number]) => void
 }) {
@@ -77,6 +78,12 @@ export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady,
     const map = mapRef.current
     if (!map || !ready || loadedMap.current !== map || !sourcesReady || focused.current) return
     if (readOnly) {
+      const defect = markers.find(m => m.defect)
+      if (defect) {
+        map.flyTo({center:defect.point,zoom:18,duration:0})
+        focused.current = true
+        return
+      }
       const area = [...coords, ...markers.map(m => m.point)]
       if (area.length) map.fitBounds([[Math.min(...area.map(p=>p[0])),Math.min(...area.map(p=>p[1]))],[Math.max(...area.map(p=>p[0])),Math.max(...area.map(p=>p[1]))]],{padding:80,maxZoom:18,duration:0})
       focused.current = true
@@ -90,6 +97,14 @@ export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady,
     const area = [source.point, nearest]
     map.fitBounds([[Math.min(...area.map(p=>p[0])),Math.min(...area.map(p=>p[1]))],[Math.max(...area.map(p=>p[0])),Math.max(...area.map(p=>p[1]))]],{padding:70,maxZoom:17,duration:0})
   }, [markers, sourcesReady, coords, ready, readOnly])
+  useEffect(() => {
+    const map = mapRef.current
+    if (!readOnly || !map || !ready || loadedMap.current !== map || !navigation?.points.length) return
+    const points = navigation.points
+    focused.current = true
+    if (points.length === 1) map.flyTo({center:points[0],zoom:18})
+    else map.fitBounds([[Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1]))],[Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1]))]],{padding:70,maxZoom:18})
+  }, [navigation, ready, readOnly])
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
@@ -115,6 +130,7 @@ export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady,
         el.title = m.label
         el.className = 'rounded border bg-[var(--surface-raised)] text-[var(--foreground)] px-2 py-1 text-xs shadow'
         if (m.color) { el.style.borderColor = m.color; el.style.borderWidth = '3px'; el.style.borderLeftWidth = '8px' }
+        if (m.active) { el.style.outline = `3px solid ${m.color ?? '#2563eb'}`; el.style.outlineOffset = '3px'; el.setAttribute('aria-pressed','true') }
         if (m.onClick) el.addEventListener('click', event => { event.stopPropagation(); m.onClick?.() })
         element.appendChild(el)
       }

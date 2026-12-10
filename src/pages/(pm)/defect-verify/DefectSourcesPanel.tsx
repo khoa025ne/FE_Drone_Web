@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { defectEvidencePath, defectSourceGps, defectSourcesService, sourceGpsText, type DefectSourceEvidence, type DefectSourceItem } from '../../../api/services/defectSourcesService'
+import { defectEvidencePath, defectSourceGps, droneSourceGps, defectSourcesService, sourceGpsText, type DefectSourceEvidence, type DefectSourceItem } from '../../../api/services/defectSourcesService'
 import { readHandoverFile } from '../../../api/services/handoverUploadService'
 import { aiApiErrorText } from '../../../api/services/aiRunDetailService'
 import { detectionDisplayCode, formatDefectTypeLabel } from '../../../api/services/surveyService'
@@ -92,10 +92,10 @@ export function DefectSourcesPanel({ projectId, defectId, compare = false, onDro
     .filter(evidence => evidence.contentPath).map(evidence => selectionKey(evidence, source)))[0]
     ?? measurement.filter(evidence => evidence.contentPath).map(evidence => selectionKey(evidence))[0] : undefined
   const activeKey = selection?.scope === scope ? selection.key : defaultKey
-  const droneGps = sources.flatMap(source => source.evidence ?? []).filter(evidence => evidence.gps?.source.startsWith('DRONE_REFERENCE_')).map(evidence => sourceGpsText(evidence.gps)).find(Boolean)
+  const droneGps = droneSourceGps(sources)
   useEffect(() => { onDroneGps?.(droneGps) }, [droneGps, onDroneGps])
   if (!isPm) return null
-  const gps = (first && defectSourceGps(first.location)) || droneGps
+  const gps = droneGps || (first && defectSourceGps(first.location))
   const repeatedCursor = result.data && pages.at(-1)?.nextCursor && result.data.pageParams.includes(pages.at(-1)!.nextCursor!)
 
   const evidenceRow = (evidence: DefectSourceEvidence, index: number, source?: DefectSourceItem) => {
