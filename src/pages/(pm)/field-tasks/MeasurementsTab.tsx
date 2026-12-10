@@ -58,6 +58,10 @@ function MeasurementDefectDialog({ option, names, repairProfiles, onClose }: {
     retry: false,
   })
 
+  const [sourceGps, setSourceGps] = useState<{ id: string; gps?: string }>()
+  const onDroneGps = React.useCallback((gps?: string) => {
+    setSourceGps(previous => previous?.id === option.id && previous.gps === gps ? previous : { id: option.id, gps })
+  }, [option.id])
   const defect = detail.data
   const gps = defectGpsPoint(defect?.geometry)
   return (
@@ -77,12 +81,12 @@ function MeasurementDefectDialog({ option, names, repairProfiles, onClose }: {
             { k: 'Loại lỗi', v: fastTrackTypeName(defect.defectTypeCode, names) },
             { k: 'Mức độ nghiêm trọng', v: severityLabel(defect.severity) },
             { k: 'Trạng thái', v: drawerStatus(defect.status) },
-            { k: 'GPS khiếm khuyết', v: gps ? `${gps.lat}, ${gps.lng}` : 'Chưa xác định' },
+            { k: 'GPS khiếm khuyết', v: gps ? `${gps.lat}, ${gps.lng}` : (sourceGps?.id === option.id && sourceGps.gps) || 'Chưa xác định' },
           ]} />
         </div>
       )}
       <div className="border-t border-[var(--border)] pt-4">
-        <DefectSourcesPanel projectId={option.project_id} defectId={option.id} />
+        <DefectSourcesPanel projectId={option.project_id} defectId={option.id} onDroneGps={onDroneGps} />
       </div>
       <div className="border-t border-white/10 pt-4">{repairProfiles}</div>
     </div>

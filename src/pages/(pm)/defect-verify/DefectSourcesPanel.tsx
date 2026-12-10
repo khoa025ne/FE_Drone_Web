@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { defectEvidencePath, defectSourceGps, defectSourcesService, sourceGpsText, type DefectSourceEvidence, type DefectSourceItem } from '../../../api/services/defectSourcesService'
 import { readHandoverFile } from '../../../api/services/handoverUploadService'
@@ -51,7 +51,7 @@ function SourcePhoto({ projectId, evidence, source }: {
   })
   const url = useBlobUrl(photo.data)
   return <div className="space-y-1">
-    <ComparisonPhoto title={evidenceLabel(evidence)} url={url}
+    <ComparisonPhoto imageOnly={evidence.kind === 'AI_FRAME'} title={evidenceLabel(evidence)} url={url}
       loading={photo.isFetching} error={photo.isError && aiApiErrorText(photo.error, 'Không tải được ảnh minh chứng')} />
     {metadata.data?.originalName && <p className="break-all text-[var(--text-muted)]">{metadata.data.originalName}</p>}
     {metadata.error && <p role="alert" className="text-[var(--danger)]">{aiApiErrorText(metadata.error, 'Không đọc được tên tệp')}</p>}
@@ -59,8 +59,8 @@ function SourcePhoto({ projectId, evidence, source }: {
   </div>
 }
 
-export function DefectSourcesPanel({ projectId, defectId, compare = false }: {
-  projectId: string; defectId: string; compare?: boolean
+export function DefectSourcesPanel({ projectId, defectId, compare = false, onDroneGps }: {
+  projectId: string; defectId: string; compare?: boolean; onDroneGps?: (gps?: string) => void
 }) {
   const epoch = useAuthStore(state => state.authEpoch)
   const isPm = useAuthStore(state => state.user?.role === 'PROJECT_MANAGER')
@@ -75,7 +75,6 @@ export function DefectSourcesPanel({ projectId, defectId, compare = false }: {
     retry: false,
   })
   const [selection, setSelection] = useState<{ scope: string; key: string }>()
-  if (!isPm) return null
   const scope = `${epoch}:${projectId}:${defectId}`
   const pages = result.data?.pages ?? []
   const sources = pages.flatMap(page => page.items)
@@ -93,7 +92,10 @@ export function DefectSourcesPanel({ projectId, defectId, compare = false }: {
     .filter(evidence => evidence.contentPath).map(evidence => selectionKey(evidence, source)))[0]
     ?? measurement.filter(evidence => evidence.contentPath).map(evidence => selectionKey(evidence))[0] : undefined
   const activeKey = selection?.scope === scope ? selection.key : defaultKey
-  const gps = first && defectSourceGps(first.location)
+  const droneGps = sources.flatMap(source => source.evidence ?? []).filter(evidence => evidence.gps?.source.startsWith('DRONE_REFERENCE_')).map(evidence => sourceGpsText(evidence.gps)).find(Boolean)
+  useEffect(() => { onDroneGps?.(droneGps) }, [droneGps, onDroneGps])
+  if (!isPm) return null
+  const gps = (first && defectSourceGps(first.location)) || droneGps
   const repeatedCursor = result.data && pages.at(-1)?.nextCursor && result.data.pageParams.includes(pages.at(-1)!.nextCursor!)
 
   const evidenceRow = (evidence: DefectSourceEvidence, index: number, source?: DefectSourceItem) => {

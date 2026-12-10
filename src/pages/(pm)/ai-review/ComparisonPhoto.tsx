@@ -22,8 +22,8 @@ export function useComparisonReportPhoto(caseId: string, reportId: string, evide
   }
 }
 
-export function ComparisonPhoto({ title, url, loading, error, onRetry }: {
-  title: string; url?: string; loading?: boolean; error?: string | false; onRetry?: () => void
+export function ComparisonPhoto({ title, url, loading, error, onRetry, imageOnly = false }: {
+  title: string; url?: string; loading?: boolean; error?: string | false; onRetry?: () => void; imageOnly?: boolean
 }) {
   const [zoom, setZoom] = useState(false)
   const [failedUrl, setFailedUrl] = useState('')
@@ -71,7 +71,7 @@ export function ComparisonPhoto({ title, url, loading, error, onRetry }: {
     </button>
     {zoom && createPortal(<div onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); setZoom(false) }
-    }}><PhotoLightboxModal isOpen title={title} primaryPhotoUrl={url} primaryPhotoLabel={title} onClose={() => setZoom(false)} /></div>,
+    }}><PhotoLightboxModal isOpen imageOnly={imageOnly} title={title} primaryPhotoUrl={url} primaryPhotoLabel={title} onClose={() => setZoom(false)} /></div>,
       trigger.current?.closest('dialog[open]') ?? document.body)}
   </>
 }
