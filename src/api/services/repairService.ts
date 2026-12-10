@@ -615,10 +615,14 @@ export const repairService = {
     const candidatePath = `/projects/${projectId}/ai-candidates/${detectionId}`
     const facts = candidate ?? await surveyService.getAiCandidateFacts(projectId, detectionId).catch(e => { throw new Error(aiApiErrorText(e, `GET ${candidatePath}`)) })
     if (facts.projectId !== projectId || facts.detectionId !== detectionId || !facts.datasetVersionId) throw new Error('Ứng viên AI sai dự án/ID hoặc thiếu datasetVersionId.')
-    if (!facts.disposition?.decisionId) throw new Error('Ứng viên AI chưa có quyết định ghi nhận để đối chiếu với Defect.')
-    const decisionPath = `/projects/${projectId}/candidate-decisions/${facts.disposition.decisionId}`
-    const decision = await surveyService.getCandidateDecision(projectId, facts.disposition.decisionId).catch(e => { throw new Error(aiApiErrorText(e, `GET ${decisionPath}`)) })
-    if (decision.id !== facts.disposition.decisionId || decision.sourceKind !== 'AI_DETECTION' || decision.sourceId !== detectionId || decision.defectId !== defectId || !['KEEP_NEW','LINK_EXISTING'].includes(decision.decision)) throw new Error('Quyết định AI không khớp Defect của hạng mục được chọn.')
+    const decisionId = facts.disposition?.decisionId
+    const decisionPath = `/projects/${projectId}/candidate-decisions${decisionId ? `/${decisionId}` : ''}`
+    const decision = await (decisionId
+      ? surveyService.getCandidateDecision(projectId, decisionId)
+      : surveyService.getCurrentCandidateDecision(projectId, 'AI_DETECTION', detectionId)
+    ).catch(e => { throw new Error(aiApiErrorText(e, `GET ${decisionPath}`)) })
+    if (!decision) throw new Error('Ứng viên AI chưa có quyết định ghi nhận để đối chiếu với Defect.')
+    if (!decision.id || (decisionId && decision.id !== decisionId) || decision.sourceKind !== 'AI_DETECTION' || decision.sourceId !== detectionId || decision.defectId !== defectId || !['KEEP_NEW','LINK_EXISTING'].includes(decision.decision)) throw new Error('Quyết định AI không khớp Defect của hạng mục được chọn.')
     const datasetPath = `/datasets/${facts.datasetVersionId}`
     const { data: dataset } = await apiClient.get<{ id: string; projectId: string; dataVersionId: string; surveyId?: string | null }>(datasetPath).catch(e => { throw new Error(aiApiErrorText(e, `GET ${datasetPath}`)) })
     if (dataset.id !== facts.datasetVersionId || dataset.projectId !== projectId || dataset.dataVersionId !== facts.datasetVersionId) throw new Error('Dataset không khớp dự án/phiên bản của phát hiện AI.')
