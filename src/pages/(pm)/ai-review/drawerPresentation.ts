@@ -146,3 +146,14 @@ export function formatStopConditionLabel(key: string): string {
   const normalized = key.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')
   return stopConditionLabels[normalized] || key.replace(/[_-]+/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())
 }
+
+// Intake map: one real project label, anchored to a current route when available.
+export function intakeProjectLabels<T extends { properties: { projectId: string; projectName: string; isCurrent: boolean } }>(routes: readonly T[]): T[] {
+  const projects = new Map<string, T>()
+  for (const route of routes) {
+    if (!route.properties.projectName?.trim()) continue
+    const previous = projects.get(route.properties.projectId)
+    if (!previous || (!previous.properties.isCurrent && route.properties.isCurrent)) projects.set(route.properties.projectId, route)
+  }
+  return [...projects.values()]
+}
