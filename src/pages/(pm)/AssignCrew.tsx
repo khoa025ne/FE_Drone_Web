@@ -209,6 +209,7 @@ export const AssignCrew: React.FC = () => {
     } catch (err) {
       if (!mounted.current || useAuthStore.getState().authEpoch !== authEpoch) return
       const pending = refreshPending()
+      if (errText(err).includes('1000')) { setFieldError({field:'instructions',message:'Chỉ dẫn quá dài, vui lòng rút gọn nội dung'}); return }
       const rejectedDeadline = dueAtValidationMessage(err)
       if (rejectedDeadline) {
         setServerDeadlineError(rejectedDeadline)
@@ -387,7 +388,6 @@ export const AssignCrew: React.FC = () => {
                 {src.status === 'ready' && src.issues.length > 0 && <p className="text-[11px] text-amber-700 mt-1">{src.issues.join(' · ')}</p>}
               </div>
 
-              {selected?.obligationId && chosenSource && <div className="sm:col-span-2"><RepairLocationPanel projectId={selected.projectId} itemId={selected.itemId} obligationId={selected.obligationId} pins={{...chosenSource.pins,routeVersionId:chosenSource.routeVersionId}} human={safetyNotes.trim()} /></div>}
               <div className="min-w-0 sm:col-span-2">
                 <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
                   Biện Pháp Đảm Bảo An Toàn Giao Thông
@@ -405,6 +405,7 @@ export const AssignCrew: React.FC = () => {
                   className="w-full px-3.5 py-2 text-sm bg-[var(--surface-raised)] text-[var(--foreground)] border border-[var(--border)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#f97316]/35"
                 />
                 {errorFor('instructions') && <p id="assign-instructions-error" role="alert" className="mt-1 text-xs text-[var(--danger)]">{errorFor('instructions')}</p>}
+                {selected?.obligationId && chosenSource && <div><RepairLocationPanel projectId={selected.projectId} itemId={selected.itemId} obligationId={selected.obligationId} pins={{...chosenSource.pins,routeVersionId:chosenSource.routeVersionId}} human={safetyNotes.trim()} /></div>}
               </div>
 
               {selected?.mode === 'Normal' && <Button type="submit" disabled={submitting || selectedPending || src.status !== 'ready' || crewStatus === 'loading' || crewStatus === 'error'} className="w-full sm:col-span-2 sm:w-auto sm:justify-self-end" size="lg" icon={<Users2 className="w-4 h-4" />}>

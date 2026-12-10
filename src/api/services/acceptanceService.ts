@@ -868,7 +868,10 @@ export const acceptanceService = {
       assertCurrent?.()
       const items = await repairWorkflowService.items(projectId, pkg.id, signal)
       assertCurrent?.()
-      if (!items.some(it => ACCEPTANCE_STATES.includes(it.state || ''))) return null
+      if (!items.some(it => ACCEPTANCE_STATES.includes(it.state || ''))) {
+        if (filter?.packageId) throw new Error('Hồ sơ chưa đủ điều kiện nghiệm thu. Chờ Crew nộp kết quả sửa chữa.')
+        return null
+      }
       const cores = new Map<string, ItemCore>()
       // Chỉ hạng mục Submitted cần đối chiếu bước chờ đánh giá hoặc bổ sung.
       await Promise.all(items.filter(it => it.state === 'Submitted').map(async it => {

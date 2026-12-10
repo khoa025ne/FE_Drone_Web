@@ -555,7 +555,7 @@ export const SourceDefectPanel: React.FC<{
                       <InfoPair label="Bản nộp đo đạc" value={`Phiên bản ${t.submission.revision} · ${defectStatus(t.submission.readiness)}`} />
                     )}
                     {typeof t.submission?.observedChainageMeters === 'number' && (
-                      <InfoPair label="Lý trình quan sát" value={`${t.submission.observedChainageMeters} m`} mono />
+                      <InfoPair label="Khoảng cách quan sát từ đầu tuyến" value={`${t.submission.observedChainageMeters} m`} mono />
                     )}
                     {t.instructions && <InfoPair label="Yêu cầu hiện trường" value={t.instructions} />}
                     {t.pmReview && (

@@ -78,7 +78,7 @@ export const ComparisonViewer: React.FC<ComparisonViewerProps> = ({
       </div>
 
       {currentItem.submission_id && (currentItem.chainage !== NO_DATA || currentItem.current_repair) && <div className="text-xs">
-        {currentItem.chainage !== NO_DATA && <p>Lý trình quan sát · {currentItem.chainage}</p>}
+        {currentItem.chainage !== NO_DATA && <p>Khoảng cách quan sát từ đầu tuyến · {currentItem.chainage}</p>}
         {currentItem.current_repair && <FieldRepairProjection
           submission={{ id: currentItem.submission_id, currentRepair: currentItem.current_repair }}
           showMissingDecisions={false}

@@ -35,6 +35,15 @@ const taskLabel = (value?: string | null) => taskLabels[String(value || '').toUp
 const defectLabels: Record<string, string> = { OPEN:'Đang mở', VERIFIED:'Đã xác minh', RESOLVED:'Đã xử lý', CLOSED:'Đã đóng', REJECTED:'Đã từ chối' }
 const reviewLabels: Record<string, string> = { CONFIRM:'Đã xác nhận kết quả đo', NO_DEFECT:'Kết quả đo không có lỗi', SUPPLEMENT:'Đã yêu cầu bổ sung', ACCEPT:'PM đã chấp nhận hồ sơ sửa chữa' }
 
+export function repairTaskDestination(binding: RepairTaskBinding | null, role: string | undefined, projectId: string, taskId: string) {
+ if ((role !== 'PROJECT_MANAGER' && role !== 'SUPERVISOR') || !binding || binding.projectId !== projectId || binding.taskId !== taskId || !binding.packageId || !binding.itemId) return null
+ const eligible = ['Submitted','Reviewed','CorrectionRequired','Confirmed'].includes(binding.state)
+ const waiting = ['Assigned','InProgress'].includes(binding.state)
+ if (!eligible && !waiting) return null
+ const base = role === 'SUPERVISOR' ? '/sup' : '/pm'
+ return { to: `${base}/${eligible ? 'acceptance' : 'work-packages'}/${binding.packageId}?${new URLSearchParams({projectId:binding.projectId,itemId:binding.itemId,taskId})}`, label: eligible ? 'Mở hồ sơ nghiệm thu' : 'Xem gói sửa chữa' }
+}
+
 export function FieldTaskReadDetails({projectId,taskId,taskCodeLabels,onReviewed,renderTaskAction,children}:{
  projectId:string;taskId:string
  taskCodeLabels?:ReadonlyMap<string,string>
@@ -127,7 +136,7 @@ export function FieldTaskReadDetails({projectId,taskId,taskCodeLabels,onReviewed
  const bindingScope=current?`${scope}:${current.task.version}:${current.task.latestSubmissionId}`:''
  const rb=binding?.scope===bindingScope?binding.value:null
  const repairSubmission=current?.submission
- const basePath=role==='SUPERVISOR'?'/sup':'/pm'
+ const repairDestination=repairTaskDestination(rb,role,projectId,taskId)
  const isFastTrackRepair=!!rb&&(rb.mode==='FastTrack'||rb.mode==='CONDITIONAL_FT')
  useEffect(()=>{
   if(!isRepairTask||!current)return
@@ -368,21 +377,15 @@ export function FieldTaskReadDetails({projectId,taskId,taskCodeLabels,onReviewed
       <div className="space-y-1">
        <p className="font-semibold text-[var(--foreground)]">Thẩm định &amp; nghiệm thu hồ sơ sửa chữa</p>
        <p className="text-[var(--text-secondary)]">
-        Thẩm định bản nộp sửa chữa, đối chiếu ảnh BEFORE/AFTER, căn cứ ngoại tuyến và xác nhận cuối được thực hiện thống nhất tại màn <strong>Nghiệm thu</strong>.
+        {rb && ['Assigned','InProgress'].includes(rb.state) ? 'Đang chờ Crew nộp kết quả sửa chữa.' : repairDestination ? 'Đối chiếu bằng chứng và thẩm định bản nộp tại hồ sơ nghiệm thu.' : 'Chưa có liên kết hạng mục đủ điều kiện để mở hồ sơ nghiệm thu.'}
        </p>
        {rb&&<p className="text-[var(--text-secondary)]">Trạng thái hạng mục hiện hành: <strong className="text-[var(--foreground)]">{REPAIR_ITEM_STATE_LABEL[rb.state]||'Chưa xác định'}</strong></p>}
        {repairSubmission?.currentRepair&&<FieldRepairProjection submission={repairSubmission} showMissingDecisions={false}/>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-       {rb?(
-        <Link to={`${basePath}/acceptance/${rb.packageId}?${new URLSearchParams({projectId:rb.projectId,itemId:rb.itemId,taskId})}`}>
-         <ArcButton type="button" size="sm" variant="primary">Mở hồ sơ nghiệm thu</ArcButton>
-        </Link>
-       ):(
-        <Link to={`${basePath}/acceptance?${new URLSearchParams({projectId})}`}>
-         <ArcButton type="button" size="sm" variant="secondary">Mở danh sách nghiệm thu dự án</ArcButton>
-        </Link>
-       )}
+       {repairDestination && <Link to={repairDestination.to}>
+        <ArcButton type="button" size="sm" variant="primary">{repairDestination.label}</ArcButton>
+       </Link>}
       </div>
      </div>
   )}

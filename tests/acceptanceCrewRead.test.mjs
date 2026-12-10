@@ -208,3 +208,49 @@ test('each acceptance detail reload reads one complete item collection for the s
   assert.deepEqual(cursors, [null, 'next', null, 'next'])
   assert.deepEqual(refreshed.items.map(item => item.item_version), ['refreshed', 'refreshed'])
 })
+
+test('explicit acceptance detail distinguishes ineligible, missing, mixed states and transport failure without widening queue', async () => {
+  const projectId = '12753989-6f39-4bb7-9c8e-47b651360c2f'
+  const packageId = '96ca4214-ddea-4abd-a456-61055d3cd33e'
+  const path = '/projects/' + projectId + '/repair-packages/' + packageId
+  const auth = { authEpoch: 1, user: { id: 'sup', role: 'SUPERVISOR' } }
+  const cursors = []
+  let version = 'first', state = 'Assigned', missing = false, failure = false
+  const dependencies = {
+    '../client': { apiClient: { async get(url, config) {
+      if (url === '/projects') return { data: { items: [{ projectId, name: 'Dự án' }] } }
+      if (url === '/projects/' + projectId + '/repair-packages') return { data: { items: missing ? [] : [{ id: packageId, projectId }] } }
+      if (url === path + '/planning') return { data: { id: packageId, name: 'Kế hoạch' } }
+      if (url === path + '/items') {
+        if (failure) throw new Error('Transport unavailable')
+        const cursor = config?.params?.cursor
+        cursors.push(cursor ?? null)
+        const item = { id: cursor ? 'second' : 'first', projectId, obligationId: 'o-' + cursor, state: cursor ? state : 'Assigned', mode: 'Normal', version }
+        return { data: { items: [item], nextCursor: cursor ? null : 'next' } }
+      }
+      if (url.endsWith('/history')) return { data: { attempts: [] } }
+      assert.fail(url)
+    } } },
+    '../queryClient': { webQueryClient: { fetchQuery: async () => [] } },
+    '../../store/authStore': { useAuthStore: { getState: () => auth } },
+    '../../utils/mapConcurrent': await load('utils/mapConcurrent'),
+    './projectQueries': { projectMembersQuery: () => ({}) },
+    './taskAssigneeService': await load('api/services/taskAssigneeService'),
+    './acceptanceExecutionTime': await load('api/services/acceptanceExecutionTime'),
+    './triageGeometryService': { triageGeometryService: { routes: async () => [] } },
+    '../../pages/(sup)/evidence-closeout/acceptanceLabels': await load('pages/(sup)/evidence-closeout/acceptanceLabels'),
+  }
+  dependencies['./workflowCollection'] = await load('api/services/workflowCollection', dependencies)
+  dependencies['./repairWorkflowService'] = await load('api/services/repairWorkflowService', dependencies)
+  const { acceptanceService } = await load('api/services/acceptanceService', dependencies)
+  assert.deepEqual(await acceptanceService.getAcceptancePackages({projectId}), [])
+  await assert.rejects(acceptanceService.getAcceptancePackageById(packageId,projectId), /chưa đủ điều kiện/)
+  missing=true
+  assert.equal(await acceptanceService.getAcceptancePackageById(packageId,projectId), null)
+  missing=false;failure=true
+  await assert.rejects(acceptanceService.getAcceptancePackageById(packageId,projectId), /Transport unavailable/)
+  failure=false;state='Confirmed'
+  const detail=await acceptanceService.getAcceptancePackageById(packageId,projectId)
+  assert.deepEqual(detail.items.map(item=>item.state), ['Assigned','Confirmed'])
+  assert.deepEqual((await acceptanceService.getCloseoutItems(detail)).items.map(item=>item.id), ['second'])
+})

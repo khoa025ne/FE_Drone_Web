@@ -12,6 +12,7 @@ export function TaskLocationSummary({task,submission,itemId}:{task:FieldTaskDeta
     {point && <><p>Vị trí PM đề xuất · Lý trình {point.stationMeters} m · Dọc từ đầu tuyến {point.geometricOffsetMeters} m{point.segmentSequence ? ` · Phân đoạn ${point.segmentSequence}` : ''}</p>
       {difference !== null && <p role={difference ? 'status' : undefined}>Vị trí Crew khai báo {observed} m · Chênh đề xuất {difference} m. Đối chiếu thực tế trước khi thẩm định.</p>}</>}
     {repair && <p>Phạm vi PM giao trong chỉ dẫn: {repair.fromMeters} – {repair.toMeters} m · Ngang {repair.offsetFromMeters} – {repair.offsetToMeters} m. Đối chiếu với hồ sơ hạng mục hiện hành.</p>}
-    <p>Chỉ dẫn: {parsed.location?.kind === 'repair' && !repair ? task.instructions : parsed.human || 'Chưa có chỉ dẫn.'}</p>
+    {parsed.location?.kind === 'repair' && !repair && <p role="alert">Phạm vi trong chỉ dẫn không khớp hạng mục hoặc phiên bản tuyến hiện hành.</p>}
+    <p>Chỉ dẫn: {parsed.human || 'Chưa có chỉ dẫn.'}</p>
   </div>
 }

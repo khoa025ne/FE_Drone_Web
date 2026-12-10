@@ -1,3 +1,4 @@
+import { parseTaskLocation } from '../../../utils/taskLocationInstructions'
 import { RepairLocationPanel } from '../repair-proposals/RepairLocationPanel'
 import { fastTrackCrewName } from './defectPresentation'
 import { fieldTimeInput, parseFieldDueAt } from '../../../utils/fieldDueAt'
@@ -75,7 +76,7 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
     const item=selectedItems[0]
     const held=item.itemId ? fastTrackPending(projectId,`assign:${item.itemId}`) : null
     const body=held?.body as any
-    if(body?.task){const {defectId,defectVersion,routeVersionId,purpose,assignedToUserId,instructions,...pins}=body.task;const description=typeof instructions==='string' && instructions.startsWith(body.reason+'\n') ? instructions.slice(body.reason.length+1) : instructions===body.reason && pins.measurementScope==='{}' ? instructions : pins.measurementScope;setTask({...pins,measurementScope:description,policyRevisionId:body.policyRevisionId});setSelectedDispatchCrew(assignedToUserId);setDispatchNotes(body.reason)}
+    if(body?.task){const {defectId,defectVersion,routeVersionId,purpose,assignedToUserId,instructions,...pins}=body.task;const parsed=parseTaskLocation(typeof instructions==='string' ? instructions : '', 'CONDITIONAL_FT');const description=parsed.location ? parsed.human : typeof instructions==='string' && instructions.startsWith(body.reason+'\n') ? instructions.slice(body.reason.length+1) : instructions===body.reason && pins.measurementScope==='{}' ? instructions : pins.measurementScope;setTask({...pins,measurementScope:description,policyRevisionId:body.policyRevisionId});setSelectedDispatchCrew(assignedToUserId);setDispatchNotes(body.reason)}
   },[isOpen,projectId,selectedKey])
   // Nghĩa vụ nhận chuyển: Crew + chính sách thuộc dự án gốc (BE kiểm Crew theo dự án nguồn).
   const originProjectId=selectedItems.length===1 ? selectedItems[0].originProjectId : undefined
@@ -130,7 +131,7 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
   const dueError = deadlineError || (pastDue ? pastDueMessage : !pending && task.dueAt && !validDate
     ? 'Hạn hoàn thành phải là thời điểm hợp lệ.' : '')
   const scopeError = !pending && instructionLength > 1000
-    ? 'Tổng phạm vi và chỉ dẫn vượt 1.000 ký tự.'
+    ? 'Chỉ dẫn quá dài, vui lòng rút gọn nội dung'
     : ''
   const validSource=!!source && !source.frameError && Object.entries(source.pins).every(([key,v])=>(task as any)[key]===v) && (source.derived ? isFieldMeasurementCode(task.requiredMeasurementType) : source.requiredMeasurementType===task.requiredMeasurementType)
   const missingChecklist=selectedItems.some(i=>!i.checklistVersion)
@@ -243,21 +244,16 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
                 </select>
               </label>
             })}
-            {source && !pending && selectedItems.map(row=><div className="col-span-2" key={row.itemId}><RepairLocationPanel projectId={projectId} itemId={row.itemId!} obligationId={row.obligationId!} pins={{...source.pins,routeVersionId:source.routeVersionId}} human={dispatchNotes} /></div>)}
             <label className="col-span-2">Hạn hoàn thành (UTC+07:00) *<input ref={deadlineRef} aria-label="Hạn hoàn thành giao việc" required type="datetime-local" value={fieldTimeInput(task.dueAt)} aria-invalid={!!dueError} aria-describedby={dueError ? 'fast-track-due-error' : undefined} onChange={e=>{update('dueAt',e.target.value);setDeadlineError('')}} disabled={!!pending} className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"/>{dueError && <small id="fast-track-due-error" role="alert" className="mt-1 block text-[var(--danger)]">{dueError}</small>}</label>
             <label className="col-span-2">
               <span className="flex items-center justify-between gap-2">
                 <span>Phạm vi đo và chỉ dẫn hiện trường *</span>
-                <span className={`font-mono text-[11px] ${instructionLength > 1000 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-[var(--text-muted)]'}`}>
-                  {instructionLength}/1000 ký tự
-                </span>
               </span>
               <textarea
                 aria-label="Mô tả phạm vi giao việc"
                 aria-invalid={!!scopeError}
                 aria-describedby={scopeError ? "fast-track-scope-error" : undefined}
                 required
-                maxLength={1000}
                 rows={3}
                 value={task.measurementScope}
                 onChange={e=>{update('measurementScope',e.target.value);setDispatchNotes(e.target.value)}}
@@ -265,6 +261,7 @@ export const FastTrackDispatchModal: React.FC<FastTrackDispatchModalProps> = ({
                 placeholder="Nhập phạm vi đo đạc và chỉ dẫn thực địa cho đội hiện trường..."
                 className="block w-full px-3 py-2 bg-[var(--surface-subtle)] rounded-xl border border-[var(--border)] font-medium text-[var(--foreground)] mt-1"
               />
+              {source && !pending && selectedItems.map(row=><div key={row.itemId}><RepairLocationPanel projectId={projectId} itemId={row.itemId!} obligationId={row.obligationId!} pins={{...source.pins,routeVersionId:source.routeVersionId}} human={dispatchNotes} /></div>)}
               {scopeError && <small id="fast-track-scope-error" role="alert" className="mt-1 block text-[var(--danger)]">{scopeError}</small>}
             </label>
             <p className="col-span-2 text-[var(--text-secondary)] text-[11px] leading-relaxed">

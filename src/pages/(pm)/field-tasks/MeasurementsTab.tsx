@@ -848,6 +848,8 @@ export const MeasurementsTab: React.FC<MeasurementsTabProps> = ({
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
                 />
+                {(() => { try { if (!heldCreate) serializeTaskLocation(proposedLocation,newNotes); return null } catch(e) { return <p role="alert">{(e as Error).message.includes('1000') ? 'Chỉ dẫn quá dài, vui lòng rút gọn nội dung' : (e as Error).message}</p> } })()}
+
               </div>
 
               </div>
@@ -856,7 +858,6 @@ export const MeasurementsTab: React.FC<MeasurementsTabProps> = ({
                 {displayedPoint ? <p>Lý trình {displayedPoint!.stationMeters} m · Dọc tuyến {displayedPoint.geometricOffsetMeters} m{displayedPoint.segmentSequence ? ` · Phân đoạn ${displayedPoint.segmentSequence}` : ''}</p> : <p>Chưa chọn vị trí. Có thể giao bằng chỉ dẫn thực địa.</p>}
                 <ProposalChainagePicker projectId={selectedProjectId} defectId={selectedDefectId} segmentSetId={createScope.pins?.segmentSetId ?? ''} disabled={!!heldCreate || isSubmittingCreate} onConfirm={() => {}} onPointConfirm={point => setProposedLocation({...point,segmentSequence:createScope.pins?.segmentSetId ? point.segmentSequence : null})} />
                 {proposedLocation && !heldCreate && <ArcButton type="button" variant="secondary" size="sm" onClick={() => setProposedLocation(null)}>Bỏ vị trí đề xuất</ArcButton>}
-                {(() => { try { const text=heldCreate ? heldCreate.body.instructions : serializeTaskLocation(proposedLocation,newNotes); return <p className="text-xs text-[var(--text-secondary)]">Chỉ dẫn và vị trí: {text.length}/1000 ký tự</p> } catch(e) { return <p role="alert">{(e as Error).message}</p> } })()}
               </section>
               <TriageGeometryScope forField projectId={selectedProjectId==='ALL'?'':selectedProjectId} caseId={selectedDefectId} disabled={!!heldCreate||isSubmittingCreate} onChange={(enabled,pins)=>setCreateScope(old=>old.project===selectedProjectId&&old.enabled===enabled&&old.pins?.geometryVersion===(enabled?pins?.geometryVersion:undefined)&&old.pins?.routeVersionId===(enabled?pins?.routeVersionId:undefined)&&old.pins?.segmentSetId===(enabled?pins?.segmentSetId:undefined)?old:{project:selectedProjectId,enabled,pins:enabled?pins:undefined})} />
               </fieldset>

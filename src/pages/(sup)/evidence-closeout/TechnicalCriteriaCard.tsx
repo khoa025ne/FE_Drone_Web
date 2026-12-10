@@ -2,7 +2,7 @@ import React from 'react'
 import { CaseItem } from './types'
 import { Icon } from '../../../components/ui/Icon'
 import { fmtTime, missingReasonText, NO_DATA } from './acceptanceLabels'
-import { fieldMeasurementName } from '../../(pm)/field-tasks/FieldSubmissionBlock'
+import { fieldMeasurementName, fieldGps } from '../../(pm)/field-tasks/FieldSubmissionBlock'
 
 const KNOWN_METHOD_OR_INSTRUMENT_LABELS: Record<string, string> = {
   MANUAL: 'Đo thủ công',
@@ -53,6 +53,7 @@ export const TechnicalCriteriaCard: React.FC<TechnicalCriteriaCardProps> = ({
   const rework = currentItem.status === 'REWORK_REQUIRED'
   const hasNotes = Boolean(currentItem.load_notes && currentItem.load_notes.length > 0)
   const measurements = currentItem.measurements || []
+  const hasSampleGps = measurements.some(m => !!fieldGps(m))
   const missingReasons = (currentItem.missing_reasons || []).filter(
     (code) => code !== 'AFTER_ATTEMPT_BINDING_UNAVAILABLE',
   )
@@ -132,7 +133,7 @@ export const TechnicalCriteriaCard: React.FC<TechnicalCriteriaCardProps> = ({
             )}
             {currentItem.chainage && currentItem.chainage !== NO_DATA && (
               <div>
-                <dt className="text-[var(--text-muted)]">Lý trình quan sát</dt>
+                <dt className="text-[var(--text-muted)]">Khoảng cách quan sát từ đầu tuyến</dt>
                 <dd className="font-semibold text-[var(--foreground)]">{currentItem.chainage}</dd>
               </div>
             )}
@@ -181,6 +182,7 @@ export const TechnicalCriteriaCard: React.FC<TechnicalCriteriaCardProps> = ({
                     <th className="py-1.5 pr-3 font-semibold">Loại đo</th>
                     <th className="py-1.5 pr-3 font-semibold">Giá trị</th>
                     <th className={`py-1.5 ${hasAnyNotes ? 'pr-3 ' : ''}font-semibold`}>Phương pháp / Dụng cụ</th>
+                    {hasSampleGps && <th className="py-1.5 pr-3 font-semibold">Vị trí đo</th>}
                     {hasAnyNotes && <th className="py-1.5 font-semibold">Ghi chú</th>}
                   </tr>
                 </thead>
@@ -196,6 +198,7 @@ export const TechnicalCriteriaCard: React.FC<TechnicalCriteriaCardProps> = ({
                       <td className={`py-1.5 ${hasAnyNotes ? 'pr-3 ' : ''}text-[var(--text-secondary)]`}>
                         {formatMeasurementMethodInstrument(m.method, m.instrument)}
                       </td>
+                      {hasSampleGps && <td className="py-1.5 pr-3 font-mono">{fieldGps(m) || '—'}</td>}
                       {hasAnyNotes && (
                         <td className="py-1.5 text-[var(--text-secondary)] whitespace-pre-wrap">
                           {m.notes?.trim() || 'Chưa có thông tin'}
@@ -206,6 +209,7 @@ export const TechnicalCriteriaCard: React.FC<TechnicalCriteriaCardProps> = ({
                 </tbody>
               </table>
             </div>
+            {measurements.filter(m => m.locationReason && !/chưa có tọa độ quan sát/i.test(m.locationReason)).map((m, i) => <p key={m.sampleId || i} className="text-[var(--text-muted)]">{fieldMeasurementName(undefined, m.type)}: {m.locationReason}</p>)}
           </div>
         )
       })()}

@@ -33,7 +33,9 @@ test('supersession removes old mapping even if successor only becomes effective 
 
 const dispatchUi = await readFile(new URL('../src/pages/(pm)/fast-track/FastTrackDispatchModal.tsx', import.meta.url), 'utf8')
 const restoreExpression = dispatchUi.match(/const description=(.*?);setTask/)[1]
-const restore = new Function('body', `const { instructions, ...pins } = body.task; return ${restoreExpression}`)
+const codec = await load('src/utils/taskLocationInstructions.ts')
+const restoreParsed = new Function('body', 'parseTaskLocation', `const { instructions, ...pins } = body.task; const parsed=parseTaskLocation(typeof instructions==='string' ? instructions : '', 'CONDITIONAL_FT'); return ${restoreExpression}`)
+const restore = body => restoreParsed(body,codec.parseTaskLocation)
 const scopePayload = await load('src/api/services/fastTrackMeasurementScope.ts')
 test('new single instruction pending command restores text and keeps the original journal unchanged', () => {
   const text = 'X'.repeat(1000)
@@ -52,4 +54,12 @@ test('legacy pending instructions still restore their separate scope without mig
 test('unified instructions enforce server limit and valid JSON scope without truncating', () => {
   assert.deepEqual(JSON.parse(scopePayload.fastTrackMeasurementScope('', 'Do thuc dia').measurementScope), {})
   assert.throws(() => scopePayload.fastTrackMeasurementScope('', 'X'.repeat(1001)), /1000/)
+})
+
+test('v1 repair pending restores human-only textarea without changing body or idempotency key',()=>{
+ const location={kind:'repair',itemId:'11111111-1111-4111-8111-111111111111',routeVersionId:'22222222-2222-4222-8222-222222222222',segmentSetId:null,frame:'UNKNOWN',fromMeters:118,toMeters:232,fromOffset:null,toOffset:null,offsetFromMeters:1,offsetToMeters:5}
+ const journal={key:'keep-key',body:{reason:'Dat bien bao',task:{instructions:codec.serializeTaskLocation(location,'Dat bien bao'),measurementScope:'{}'}}}
+ const before=JSON.stringify(journal)
+ assert.equal(restore(journal.body),'Dat bien bao')
+ assert.equal(JSON.stringify(journal),before)
 })

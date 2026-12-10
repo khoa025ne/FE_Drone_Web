@@ -94,12 +94,19 @@ const CloseoutDetail: React.FC<{ packageId: string; requestedProject: string | n
         .catch(preserveReadError)
       assertCurrent()
       const pkg = detail?.pkg ?? null
-      if (requestedProject && pkg?.project_id !== requestedProject) throw new Error('Dự án không khớp thông báo.')
+      if (!pkg) throw new Error('Không tìm thấy hồ sơ nghiệm thu trong phạm vi dự án được chọn.')
+      if (requestedProject && pkg.project_id !== requestedProject) throw new Error('Hồ sơ nghiệm thu không thuộc dự án được chọn.')
+      if (requestedItem) {
+        const requested = detail?.items.find(item => item.id === requestedItem)
+        if (!requested) throw new Error('Không tìm thấy hạng mục trong gói sửa chữa.')
+        if (!['Submitted','Reviewed','CorrectionRequired','Confirmed'].includes(requested.state || '')) throw new Error('Hạng mục chưa đủ điều kiện nghiệm thu. Chờ Crew nộp kết quả sửa chữa.')
+      }
       const read = detail ? await acceptanceService.getCloseoutItems(detail, assertCurrent, signal).catch(preserveReadError)
         : { items: [], lineageSources: new Map() }
       const { items } = read
       assertCurrent()
-      if (requestedItem && !items.some(item => item.id === requestedItem)) throw new Error('Không tìm thấy hạng mục từ thông báo.')
+      if (requestedItem && !items.some(item => item.id === requestedItem)) throw new Error('Không tìm thấy hạng mục nghiệm thu trong gói sửa chữa.')
+      if (requestedTask && !items.some(item => item.task_id === requestedTask && (!requestedItem || item.id === requestedItem))) throw new Error('Nhiệm vụ không khớp liên kết hạng mục nghiệm thu hiện hành.')
       const statusInfo = await acceptanceService.getCaseCloseoutStatus(packageId)
       assertCurrent()
       setCurrentPackage(pkg)
@@ -337,7 +344,7 @@ const CloseoutDetail: React.FC<{ packageId: string; requestedProject: string | n
         <ErrorState
           title="Không tải được hồ sơ nghiệm thu"
           message={loadError}
-          onRetry={() => { void reload(false) }}
+          onRetry={() => setReloadTick(tick => tick + 1)}
         />
       </div>
     )

@@ -251,11 +251,12 @@ export function FieldSubmissionSummary({ submission, phase }: { submission: Fiel
   const measurements = submission.measurements || []
   const notes = measurements.filter(m => m.notes?.trim())
   const chainage = fieldChainage(submission)
+  const hasSampleGps = measurements.some(m => !!fieldGps(m))
   const visibleMissingReasons = (submission.missingReasons || []).filter(reason => reason !== 'AFTER_ATTEMPT_BINDING_UNAVAILABLE')
   return <div className="p-3.5 bg-[var(--surface-raised)] rounded-xl border border-[var(--border)] space-y-2.5 text-[var(--foreground)]" data-testid="field-submission-summary">
     <h4 className="font-semibold">Bản nộp {submission.revision} · {fieldTime(submission.serverReceivedAt)}{phase && ' · ' + phase}</h4>
     {submission.currentRepair && <FieldRepairProjection submission={submission} showMissingDecisions={false} />}
-    {chainage && <p className="text-[var(--text-secondary)]">Lý trình bản nộp: <strong className="text-[var(--foreground)]">{chainage}</strong></p>}
+    {chainage && <p className="text-[var(--text-secondary)]">Khoảng cách quan sát từ đầu tuyến: <strong className="text-[var(--foreground)]">{chainage}</strong></p>}
     {!!visibleMissingReasons.length && <ul className="list-disc pl-4 text-amber-800 dark:text-amber-300">
       {visibleMissingReasons.map(reason => <li key={reason}>{fieldMissingReasonText(reason)}</li>)}
     </ul>}
@@ -266,18 +267,15 @@ export function FieldSubmissionSummary({ submission, phase }: { submission: Fiel
     </div>}
     {!measurements.length ? <p className="text-[var(--text-muted)]">Bản nộp không có số đo.</p> : <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <thead><tr className="text-[var(--text-muted)]"><th>Loại đo</th><th>Giá trị</th><th>Đơn vị</th><th>Vị trí đo</th><th>Trạng thái</th></tr></thead>
+        <thead><tr className="text-[var(--text-muted)]"><th>Loại đo</th><th>Giá trị</th><th>Đơn vị</th>{hasSampleGps && <th>Vị trí đo</th>}<th>Trạng thái</th></tr></thead>
         <tbody>{measurements.map((m, i) => <tr key={m.sampleId || i} className="border-t border-[var(--border-subtle)] align-top">
           <td className="py-1.5 pr-2 font-medium">{fieldMeasurementName(undefined, m.type)}</td>
           <td className="py-1.5 pr-2 font-mono">{Number.isFinite(m.value) ? m.value : '—'}</td><td className="py-1.5 pr-2">{m.unit || '—'}</td>
-          <td className="py-1.5 pr-2">
-
-            {fieldGps(m) && <p className="text-[var(--text-muted)] font-mono" data-testid="measurement-gps">{fieldGps(m)}</p>}
-            {m.locationReason && !/chưa có tọa độ quan sát/i.test(m.locationReason) && <p className="text-[var(--text-muted)]">{m.locationReason}</p>}
-          </td>
+          {hasSampleGps && <td className="py-1.5 pr-2" data-testid="measurement-location">{fieldGps(m) ? <p className="text-[var(--text-muted)] font-mono" data-testid="measurement-gps">{fieldGps(m)}</p> : '—'}</td>}
           <td className="py-1.5">{measurementStates[m.state?.toUpperCase() || ''] || 'Chưa xác định'}{m.unknownReason && <p className="text-[var(--text-muted)]">{missingReasonText(m.unknownReason)}</p>}</td>
         </tr>)}</tbody>
       </table>
     </div>}
+    {measurements.filter(m => m.locationReason && !/chưa có tọa độ quan sát/i.test(m.locationReason)).map((m,i) => <p key={m.sampleId || i} className="text-[var(--text-muted)]">{fieldMeasurementName(undefined,m.type)}: {m.locationReason}</p>)}
   </div>
 }
