@@ -12,6 +12,7 @@ import { workflowCollection } from '../../../api/services/workflowCollection'
 import { fieldTaskReadService, type FieldMeasurement } from '../../../api/services/fieldTaskReadService'
 import { fieldTaskCodeLabel, fieldTaskStatusLabel } from '../../../api/services/fieldTaskService'
 import { FIELD_MEASUREMENT_TYPES } from '../../../api/services/fieldMeasurementTypes'
+import { parseTaskLocation } from '../../../utils/taskLocationInstructions'
 
 interface SourceDefectOrigin {
   kind?: string | null
@@ -528,6 +529,10 @@ export const SourceDefectPanel: React.FC<{
             )}
 
             {fieldTasks.map((t) => {
+              const instructions = parseTaskLocation(t.instructions ?? '', t.mode)
+              const location = instructions.location
+              const hasLocationBlock = /^\[(?:Vị trí PM đề xuất|Phạm vi sửa chữa PM giao) v1\]/.test(t.instructions ?? '')
+              const humanInstructions = location || !hasLocationBlock ? instructions.human : ''
               const knownMeasurements = (t.submission?.measurements ?? []).filter((m) => m.state === 'KNOWN' && m.value != null)
               const reqTypeLabel =
                 typeof t.requiredMeasurementType === 'number'
@@ -557,7 +562,12 @@ export const SourceDefectPanel: React.FC<{
                     {typeof t.submission?.observedChainageMeters === 'number' && (
                       <InfoPair label="Khoảng cách quan sát từ đầu tuyến" value={`${t.submission.observedChainageMeters} m`} mono />
                     )}
-                    {t.instructions && <InfoPair label="Yêu cầu hiện trường" value={t.instructions} />}
+                    {location?.kind === 'repair' && <>
+                      <InfoPair label={location.frame === 'STATION' ? 'Phạm vi sửa chữa · lý trình' : location.frame === 'OFFSET' ? 'Phạm vi sửa chữa · khoảng cách từ đầu tuyến' : 'Phạm vi sửa chữa · chưa xác định hệ tham chiếu'} value={`${location.fromMeters} → ${location.toMeters} m`} />
+                      <InfoPair label="Độ lệch ngang" value={`${location.offsetFromMeters} → ${location.offsetToMeters} m`} />
+                    </>}
+                    {location?.kind === 'measure' && <InfoPair label="Lý trình PM đề xuất" value={`${location.stationMeters} m`} />}
+                    {humanInstructions && <InfoPair full label="Yêu cầu của PM" value={<span className="whitespace-pre-wrap break-words">{humanInstructions}</span>} />}
                     {t.pmReview && (
                       <InfoPair
                         full
@@ -576,6 +586,11 @@ export const SourceDefectPanel: React.FC<{
                       />
                     )}
                   </dl>
+
+                  {t.instructions && <details className="text-xs text-[var(--rg-text-muted)]">
+                    <summary className="cursor-pointer">Thông tin kỹ thuật</summary>
+                    <p className="mt-2 whitespace-pre-wrap break-words">{t.instructions}</p>
+                  </details>}
 
                   {knownMeasurements.length > 0 && (
                     <div className="space-y-2 pt-2 border-t border-[var(--border)]">

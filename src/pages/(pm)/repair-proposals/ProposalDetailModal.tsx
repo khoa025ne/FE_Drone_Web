@@ -291,8 +291,8 @@ export const ProposalDetailModal: React.FC<ProposalDetailModalProps> = ({
 
 
 
-        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)] gap-5 items-start">
-          <section aria-label="Hồ sơ và hạng mục sửa chữa" className="min-w-0 space-y-4">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-4 2xl:gap-6 items-start">
+          <section aria-label="Hồ sơ và hạng mục sửa chữa" className="min-w-0 space-y-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <h4 className="font-display font-bold text-base text-[var(--rg-text)]">
                 Danh sách hạng mục sửa chữa ({items.length})

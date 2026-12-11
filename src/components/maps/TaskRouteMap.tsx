@@ -139,6 +139,11 @@ export function RouteMap({ singlePoint, coords, segments, markers, sourcesReady,
           el.setAttribute('aria-label', m.label)
           el.className = 'cursor-pointer rounded-full shadow'
           el.style.cssText = 'width:14px;height:14px;padding:0;border:2px solid white;background:#ef4444;box-sizing:border-box'
+          element.style.position = 'relative'
+          const label = document.createElement('span')
+          label.textContent = 'Khiếm khuyết'
+          label.className = 'absolute bottom-full left-1/2 -translate-x-1/2 mb-1 whitespace-nowrap rounded bg-[var(--surface-raised)] px-1.5 py-0.5 text-xs text-[var(--foreground)] shadow pointer-events-none'
+          element.appendChild(label)
           const popup = new Popup({ offset: 10 }).setLngLat(m.point).setText(m.label)
           popups.push(popup)
           el.addEventListener('click', event => {
