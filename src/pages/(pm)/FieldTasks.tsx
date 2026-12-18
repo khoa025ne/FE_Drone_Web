@@ -12,6 +12,7 @@ import { Icon } from '../../components/ui/Icon'
 import { FieldTasksHeader } from './field-tasks/FieldTasksHeader'
 import { MeasurementsTab } from './field-tasks/MeasurementsTab'
 import { reportKeepNewCommands } from '../../api/services/reportKeepNewCommands'
+import { OperationalFieldBoard } from './field-tasks/OperationalFieldBoard'
 
 const resourceId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -19,6 +20,7 @@ export const FieldTasks: React.FC = () => {
   const [searchParams,setSearchParams] = useSearchParams()
   const requestedProject=searchParams.get('projectId') || 'ALL',linkedDefect=searchParams.get('defectId') || ''
   const tabParam = searchParams.get('tab')
+  const operational = tabParam === 'tasks' || tabParam === 'results'
   const highlightCode = searchParams.get('highlightCode')
   const linkedTaskId = highlightCode && resourceId.test(highlightCode) && requestedProject !== 'ALL' ? highlightCode : ''
   const taskId = searchParams.get('taskId') || linkedTaskId
@@ -72,11 +74,11 @@ export const FieldTasks: React.FC = () => {
   }, [tabParam, isSupervisor, navigate])
 
   // Danh mục tuyến đường / dự án lấy thật 100% từ CSDL Backend
-  const catalog = useQuery({ ...projectCatalogQuery(authEpoch, user?.id, user?.role), enabled: !!user && !detailOpen })
+  const catalog = useQuery({ ...projectCatalogQuery(authEpoch, user?.id, user?.role), enabled: !!user && !detailOpen && !operational })
   const availableProjects = catalog.data ?? []
   const selectedProjectId = requestedProject
   const linkedReport = searchParams.get('reportId')
-  const linkedSourceScope = isPM && requestedProject !== 'ALL' && linkedDefect && linkedReport
+  const linkedSourceScope = !operational && isPM && requestedProject !== 'ALL' && linkedDefect && linkedReport
     ? JSON.stringify([actorScope, requestedProject, linkedDefect, linkedReport]) : ''
   const [linkedSource, setLinkedSource] = useState<{ scope: string; error: string }>()
   const linkedSourceError = linkedSource?.scope === linkedSourceScope ? linkedSource.error : ''
@@ -126,7 +128,7 @@ export const FieldTasks: React.FC = () => {
   const tasks = useQuery({
     queryKey: [...taskPrefix, project?.id, filterStatus, searchCode, page.afterId],
     queryFn: ({ signal }) => fieldTaskService.getTaskPage(project!, { status: filterStatus, search: searchCode, afterId: page.afterId }, signal),
-    enabled: !!project && !detailOpen && !searching && searchCode.length <= 80,
+    enabled: !!project && !detailOpen && !operational && !searching && searchCode.length <= 80,
   })
   const fieldTasks = searching ? [] : tasks.data?.items ?? []
   const nextCursor = tasks.data?.nextCursor ?? null
@@ -171,8 +173,18 @@ export const FieldTasks: React.FC = () => {
   }
 
 
+  if (operational) return <OperationalFieldBoard />
+
   return (
     <div className="space-y-4">
+      {!detailOpen && <div className="flex flex-wrap gap-2">
+        <button type="button" className="rg-btn" onClick={() => {
+          setSearchParams(new URLSearchParams({ ...(requestedProject !== 'ALL' ? { projectId: requestedProject } : {}), tab: 'tasks' }))
+        }}>Nhiệm vụ theo dự án</button>
+        <button type="button" className="rg-btn" onClick={() => {
+          setSearchParams(new URLSearchParams({ ...(requestedProject !== 'ALL' ? { projectId: requestedProject } : {}), tab: 'results' }))
+        }}>Kết quả hiện trường</button>
+      </div>}
       {/* Toast Notification */}
       {toast && (
         <div

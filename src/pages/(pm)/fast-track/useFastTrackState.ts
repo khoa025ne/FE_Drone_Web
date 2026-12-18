@@ -16,7 +16,9 @@ export const useFastTrackState = (isSupervisor = false) => {
   const showToast = useCallback((message: string) => show('info', message, 'amber'), [show])
 
   const projectList = useQuery(projectCatalogQuery(epoch, user?.id, user?.role))
-  const projects = projectList.data?.map(project => ({ id: project.id, name: project.name, projectCode: project.code })) ?? []
+  const projects = projectList.isSuccess
+    ? projectList.data.map(project => ({ id: project.id, name: project.name, projectCode: project.code }))
+    : []
   const selectedProjectId = projects.find(p => p.id === requestedProject)?.id || ''
   const missingLinkedProject = !requestedProject && (params.has('defectId') || params.has('itemId'))
   const projectError = projectList.isError ? exportError(projectList.error)

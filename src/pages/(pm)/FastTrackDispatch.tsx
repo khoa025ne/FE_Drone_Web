@@ -1,5 +1,5 @@
 import React from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { RoleCode } from '../../types/enums'
 
@@ -9,6 +9,7 @@ import { FastTrackModals } from './fast-track/FastTrackModals'
 import { FastTrackHeader } from './fast-track/FastTrackHeader'
 import { RoadCoverageConfirmModal } from './fast-track/RoadCoverageConfirmModal'
 import { useFastTrackState } from './fast-track/useFastTrackState'
+import { OperationalPolicyPanel } from './fast-track/OperationalPolicyPanel'
 
 export const FastTrackDispatch: React.FC = () => {
   const navigate = useNavigate()
@@ -74,6 +75,17 @@ export const FastTrackDispatch: React.FC = () => {
     <div className="space-y-6">
       {/* 1. BREADCRUMB & HEADER SECTION */}
       <FastTrackHeader />
+
+      {selectedProjectId && user && <>
+        <nav aria-label="Theo dõi xử lý nhanh" className="flex flex-wrap gap-2">
+          <Link className="rg-btn" to={`${basePath}/field-tasks?${new URLSearchParams({ projectId: selectedProjectId, tab: 'tasks' })}`}>Nhiệm vụ và sự cố</Link>
+          <Link className="rg-btn" to={`${basePath}/field-tasks?${new URLSearchParams({
+            projectId: selectedProjectId, tab: 'results', kind: 'FAST_TRACK', ...(!isSupervisor ? { canReview: 'true' } : {}),
+          })}`}>{isSupervisor ? 'Kết quả sửa nhanh đã chấp nhận' : 'Hậu kiểm sửa nhanh'}</Link>
+        </nav>
+        <OperationalPolicyPanel key={`operational-policy:${authEpoch}:${user.id}:${selectedProjectId}`}
+          projectId={selectedProjectId} scope={[authEpoch, user.id, user.role]} isPM={!isSupervisor} />
+      </>}
 
       {(projectError || policyError || coverageError || dispatchError) && <p role="alert" className="text-sm text-[var(--danger)] bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl p-3">{[projectError,policyError,coverageError,dispatchError].filter(Boolean).join(' · ')}</p>}
       {/* 2. SECTION A: QUY CHUẨN CHÍNH SÁCH XỬ LÝ NHANH ÁP DỤNG & ĐỘ PHỦ TUYẾN (API-175, API-176) */}

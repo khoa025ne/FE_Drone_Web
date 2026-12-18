@@ -19,14 +19,17 @@ import { fieldTimeInput } from '../../utils/fieldDueAt'
 import { validateFutureDueAt } from '../../utils/taskDeadline'
 import { dueAtValidationMessage } from '../../utils/errorNormalizer'
 import { CaseNavigationGuard, useCaseNavigationState } from './ai-review/CaseNavigationGuard'
+import { OperationalPackageDetail } from './repair-proposals/OperationalPackageDetail'
 
 type PendingAssignment = ReturnType<typeof repairService.pendingNormalAssignments>[number]
 
 const assignmentKey = ({ projectId, packageId, itemId }: PendingAssignment) => `${projectId}:${packageId}:${itemId}`
 
-export const AssignCrew: React.FC = () => (
-  <CaseNavigationGuard recordParameter="itemId"><AssignCrewContent /></CaseNavigationGuard>
-)
+export const AssignCrew: React.FC = () => {
+  const [params] = useSearchParams()
+  if (params.get('source') === 'operations') return <OperationalPackageDetail packageId={params.get('packageId') || undefined} view="dispatch" />
+  return <CaseNavigationGuard recordParameter="itemId"><AssignCrewContent /></CaseNavigationGuard>
+}
 
 const AssignCrewContent: React.FC = () => {
   const toast = useToastStore()
