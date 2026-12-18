@@ -14,6 +14,7 @@ import { FormField, RgTextarea, StickyFormFooter } from '../../components/ui/For
 
 import { AlignmentHeader, alignmentControl, alignmentPrimary } from './alignment/AlignmentHeader'
 import { RouteSystemsRead } from './alignment/RouteSystemsRead'
+import { OperationalRoutesPanel } from './alignment/OperationalRoutesPanel'
 import { AlignmentMap } from './alignment/AlignmentMap'
 import { confirmedRouteCoordinates, fitServerCoordinates } from './alignment/alignmentSelection'
 import { segmentSetLabel } from './alignment/alignmentLabels'
@@ -573,6 +574,7 @@ const AlignmentSegmentsWorkspace: React.FC = () => {
           stationOriginMeters={stationOriginMeters}
         />}
       </section>
+      <OperationalRoutesPanel projectId={selectedProjectId} basePath={basePath} />
       <RouteSystemsRead projectId={selectedProjectId} />
     </div>
   )
