@@ -30,7 +30,7 @@ export async function readPersonnelDetail(userId:string, signal?: AbortSignal):P
       do{
         const {data}=await apiClient.get(`/projects/${project.id}/members`,{params:{limit:100,cursor,includeHistory:true},signal});current()
         if(!Array.isArray(data?.items)||data.nextCursor!=null&&(typeof data.nextCursor!=='string'||!data.nextCursor)||typeof data.asOf!=='string'||!Number.isFinite(Date.parse(data.asOf)))throw new Error('Phân trang thành viên thiếu dữ liệu kiểm tra hiệu lực.')
-        const asOf=new Date(data.asOf).toISOString().slice(0,10)
+        const asOf=new Date(Date.parse(data.asOf)+7*3600_000).toISOString().slice(0,10)
         if(day&&day!==asOf)throw new Error('Ngày kiểm tra phân công thay đổi giữa các trang.')
         day=asOf;rows.push(...data.items);cursor=data.nextCursor||undefined
         if(cursor&&seen.has(cursor))throw new Error('Cursor thành viên bị lặp.')
@@ -38,7 +38,7 @@ export async function readPersonnelDetail(userId:string, signal?: AbortSignal):P
       }while(cursor)
       const own=rows.filter(m=>m.userId===userId)
       if(own.some(m=>!m.membershipId||typeof m.role!=='string'||typeof m.status!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(m.validFrom)||!(m.validTo===null||typeof m.validTo==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(m.validTo)))||new Set(own.map(m=>m.membershipId)).size!==own.length)throw new Error('Phân công thiếu định danh, trạng thái hoặc ngày hiệu lực.')
-      const effective=own.filter(m=>m.role===wireRole&&m.status==='ACTIVE'&&m.validFrom<=day&&(m.validTo===null||day<=m.validTo))
+      const effective=own.filter(m=>m.role===wireRole&&m.status==='ACTIVE'&&m.validFrom<=day&&(m.validTo===null||day<m.validTo))
       let primaryId='',primaryMembership='',primaryError=''
       if(wireRole==='PM'&&effective.length){
         try{

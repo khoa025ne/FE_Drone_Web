@@ -10,6 +10,7 @@ import {
   projectOverviewsQuery,
 } from '../../api/services/projectQueries'
 import { staffDirectoryQuery } from '../../api/services/personnelQueries'
+import { projectCatalogOptions, projectEffectiveDay, readProjectCatalogHead } from '../../api/services/projectCatalog'
 import { useAuthStore } from '../../store/authStore'
 import { RoleCode } from '../../types/enums'
 import { projectCreateDateIssue } from '../../utils/projectWarranty'
@@ -63,6 +64,42 @@ export const ProjectList: React.FC = () => {
     ...projectCatalogQuery(authEpoch, user?.id, user?.role),
     enabled: !!user,
   })
+  const rawCatalogOptions = projectCatalogOptions(authEpoch, user?.id, user?.role)
+  const rawCatalog = useQuery({ ...rawCatalogOptions, enabled: false })
+  const catalogAsOf = rawCatalog.data?.asOf
+  const rawCatalogUpdatedAt = rawCatalog.dataUpdatedAt
+  const [catalogCheck, setCatalogCheck] = useState<{ epoch: number; error: string; expectedDay?: string }>()
+  const refreshEffectiveDay = useCallback(async (expectedDay?: string) => {
+    const rawKey = projectCatalogOptions(authEpoch, user?.id, user?.role).queryKey
+    await queryClient.invalidateQueries({ queryKey: rawKey, exact: true, refetchType: 'none' })
+    const [, named] = await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['project-catalog', authEpoch, user?.id, user?.role], exact: true }, { throwOnError: true }),
+      readProjectCatalogHead('name'),
+      queryClient.invalidateQueries({ queryKey: ['project-members', authEpoch, user?.id, user?.role] }),
+      queryClient.invalidateQueries({ queryKey: ['project-primary-pm', authEpoch, user?.id, user?.role] }),
+    ])
+    if (useAuthStore.getState().authEpoch !== authEpoch) return
+    const raw = queryClient.getQueryData<NonNullable<typeof rawCatalog.data>>(rawKey)
+    const namedPmIds = new Map(named.items.map(item => [item.projectId, item.primaryProjectManagerUserId ?? null]))
+    if (!raw?.asOf || !named.asOf || projectEffectiveDay(raw.asOf) !== projectEffectiveDay(named.asOf) ||
+      (expectedDay && projectEffectiveDay(raw.asOf) < expectedDay) ||
+      raw.items.some(item => namedPmIds.has(item.projectId) && namedPmIds.get(item.projectId) !== (item.primaryProjectManagerUserId ?? null))) {
+      throw new Error('Các cách sắp xếp danh mục trả mốc hiệu lực hoặc PM chính khác nhau.')
+    }
+    setCatalogCheck(undefined)
+  }, [authEpoch, queryClient, user?.id, user?.role])
+  useEffect(() => {
+    if (!catalogAsOf) return
+    const nextDay = Date.parse(`${projectEffectiveDay(catalogAsOf)}T00:00:00+07:00`) + 86_400_000
+    const delay = Math.max(0, nextDay - Date.parse(catalogAsOf) - (Date.now() - rawCatalogUpdatedAt))
+    const timer = window.setTimeout(() => {
+      const expectedDay = projectEffectiveDay(nextDay)
+      void refreshEffectiveDay(expectedDay).catch(() => {
+        if (useAuthStore.getState().authEpoch === authEpoch) setCatalogCheck({ epoch: authEpoch, expectedDay, error: 'Chưa đối chiếu được phân công dự án theo ngày hiệu lực mới.' })
+      })
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [authEpoch, catalogAsOf, rawCatalogUpdatedAt, refreshEffectiveDay])
   const catalogIds = useMemo(
     () => (catalogQuery.data ?? []).map((p) => p.id),
     [catalogQuery.data],
@@ -108,11 +145,15 @@ export const ProjectList: React.FC = () => {
       : null
   const loadProjects = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: projectKey, refetchType: 'none' })
-    await catalogQuery.refetch()
+    const expectedDay = catalogCheck?.epoch === authEpoch ? catalogCheck.expectedDay : undefined
+    await refreshEffectiveDay(expectedDay).catch(() => {
+      if (useAuthStore.getState().authEpoch === authEpoch) setCatalogCheck({ epoch: authEpoch, expectedDay, error: 'Chưa đối chiếu được phân công dự án.' })
+    })
     return overviewsQuery.refetch()
-  }, [queryClient, projectKey, catalogQuery, overviewsQuery])
+  }, [queryClient, projectKey, overviewsQuery, refreshEffectiveDay, authEpoch, catalogCheck])
   const refreshCatalog = useCallback(() => {
     void queryClient.cancelQueries({ queryKey: catalogKey })
+    void queryClient.invalidateQueries({ queryKey: projectCatalogOptions(authEpoch, user?.id, user?.role).queryKey, refetchType: 'none' })
     void queryClient.invalidateQueries({ queryKey: catalogKey })
     void queryClient.invalidateQueries({ queryKey: ['project-overviews', authEpoch, user?.id, user?.role] })
     void queryClient.invalidateQueries({ queryKey: ['project-fallback-descriptions', authEpoch, user?.id, user?.role] })
@@ -276,6 +317,7 @@ export const ProjectList: React.FC = () => {
   // Submit tạo dự án mới (Chỉ Supervisor mới có quyền - BR-01, FR-04)
   const handleCreateProjectSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!isSupervisor) return
     if (isSubmitting) return
     const epoch = authEpoch
     const current = () => mounted.current && useAuthStore.getState().authEpoch === epoch
@@ -455,6 +497,13 @@ export const ProjectList: React.FC = () => {
         viewMode={viewMode}
         onChangeViewMode={setViewMode}
       />
+      {catalogAsOf && <p className="text-xs text-[var(--rg-text-muted)]">
+        {catalogCheck?.epoch === authEpoch ? 'Lần đọc phân công gần nhất' : 'Hiệu lực phân công tại'}{' '}
+        <time dateTime={catalogAsOf}>{new Date(catalogAsOf).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false })}</time> (giờ Việt Nam)
+      </p>}
+      {!loadError && catalogCheck?.epoch === authEpoch && (
+        <PartialFailureBanner title="Cần đối chiếu phân công dự án" message={catalogCheck.error} onRetry={() => { void loadProjects() }} />
+      )}
 
       {loadError && (
         <ErrorState

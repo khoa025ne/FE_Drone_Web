@@ -5,6 +5,7 @@ import {useAuthStore} from '../../../store/authStore'
 import {listHandoverDocuments,readHandoverFile,readHandoverContent,type HandoverDocumentRow} from '../../../api/services/handoverUploadService'
 import {projectWarrantyService,warrantyHandovers,type WarrantyInput,type WarrantySources} from '../../../api/services/projectWarrantyService'
 import {refreshProjectFacts} from '../../../api/services/projectQueries'
+import {operationsSummaryKey, type OperationsProject} from '../../../api/services/operationsDashboardService'
 import {projectClosureQuery} from '../projects/projectClosureQuery'
 import {exportError} from '../../../api/services/projectExportService'
 import {CoverageDocumentUpload} from '../fast-track/CoverageDocumentUpload'
@@ -227,7 +228,11 @@ function OriginalHandover({ projectId, reload, supervisor, coverage, coverageErr
   </div>
 }
 
-export function ProjectWarrantyCard({projectId,onOpenCoverage}:{projectId:string;onOpenCoverage:()=>void}){
+export function ProjectWarrantyCard({projectId,onOpenCoverage,operationalWarranties}:{
+  projectId:string
+  onOpenCoverage:()=>void
+  operationalWarranties?: OperationsProject['warranties']
+}){
   const authUser=useAuthStore((s)=>s.user),authEpoch=useAuthStore((s)=>s.authEpoch),auth={user:authUser,authEpoch},scope=`${auth.authEpoch}:${auth.user?.id}:${auth.user?.role}:${projectId}`,latest=useRef(scope);latest.current=scope
   const queryClient = useQueryClient()
   const [reload,setReload]=useState(0),[error,setError]=useState(''),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[form,setForm]=useState(empty)
@@ -275,6 +280,7 @@ export function ProjectWarrantyCard({projectId,onOpenCoverage}:{projectId:string
   }, [coverageQuery.isError, coverageQuery.error])
 
   const work = workQuery.data ?? null
+  const warranties = operationalWarranties ?? work?.warranties ?? []
   const coverage = coverageQuery.data
   const loading = workQuery.isPending || coverageQuery.isPending
   const retrySources = () => {
@@ -334,6 +340,7 @@ export function ProjectWarrantyCard({projectId,onOpenCoverage}:{projectId:string
       if (current.isAuthenticated && current.authEpoch === auth.authEpoch && current.user?.id === auth.user?.id && current.user?.role === auth.user?.role) {
         queryClient.setQueryData(queryKey, sources)
         refreshProjectFacts(queryClient, auth.authEpoch, auth.user?.id, auth.user?.role, projectId)
+        void queryClient.invalidateQueries({ queryKey: operationsSummaryKey(auth.authEpoch, auth.user?.id, auth.user?.role) })
         const closureKey = projectClosureQuery(auth.authEpoch, projectId).queryKey
         void queryClient.cancelQueries({ queryKey: closureKey, exact: true })
         void queryClient.invalidateQueries({ queryKey: closureKey, exact: true })
@@ -365,20 +372,22 @@ export function ProjectWarrantyCard({projectId,onOpenCoverage}:{projectId:string
     <h2 className="font-bold text-base text-[var(--foreground)]">Tài liệu, bàn giao &amp; bảo hành</h2>
     <div className="mt-3 space-y-3">
     {loading && <p role="status" className="text-xs text-[var(--text-secondary)]">Đang đọc hồ sơ nguồn…</p>}
-    {work && work.warranties.length > 0 && (
+    {warranties.length > 0 && (
       <div className="space-y-2">
-        {work.warranties.map((w, i) => {
+        {warranties.map(w => {
           const st = w.status ? WARRANTY_STATUS_LABEL[w.status.toUpperCase()] : undefined
-          const scopeText = (w.scope && WARRANTY_SCOPE_LABEL[w.scope.toUpperCase()]) || 'Toàn dự án'
+          const scope = w.scope?.toUpperCase()
+          const road = scope === 'ROAD_SECTION' ? work?.roads.find(item => item.roadSectionId === w.roadSectionId) : undefined
+          const scopeText = scope === 'ROAD_SECTION' ? road?.name || road?.code || w.roadSectionId || 'Chưa có thông tin đoạn đường'
+            : scope && WARRANTY_SCOPE_LABEL[scope] || 'Chưa có phạm vi'
           return (
             <div key={w.warrantyId} className="border-b border-[var(--border-subtle)] pb-2.5 text-xs space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[var(--foreground)]">Hồ sơ bảo hành #{i + 1} · {scopeText}</span>
+                <span className="break-all font-semibold text-[var(--foreground)]">{scope === 'ROAD_SECTION' ? `Đoạn đường · ${scopeText}` : scopeText}</span>
                 <Pill tone={st?.tone ?? 'neutral'}>{st?.label ?? (w.status || 'Chưa có trạng thái')}</Pill>
               </div>
-              <p className="text-[var(--text-secondary)]">
-                Bàn giao: <span className="font-mono">{formatViDate(w.handoverDate)}</span> · Hiệu lực: <span className="font-mono">{formatViDate(w.warrantyStartDate)}</span> đến <span className="font-mono">{formatViDate(w.warrantyEndDate)}</span>
-              </p>
+              {'warrantyStartDate' in w && <p className="text-[var(--text-secondary)]">Hiệu lực từ {formatViDate(w.warrantyStartDate)}</p>}
+              <p className="text-[var(--text-secondary)]">Hết hạn <time className="font-mono" dateTime={w.warrantyEndDate ?? undefined}>{formatViDate(w.warrantyEndDate)}</time></p>
             </div>
           )
         })}

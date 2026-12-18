@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { staffDirectoryQuery } from '../../../api/services/personnelQueries'
 import { projectCatalogQuery } from '../../../api/services/projectQueries'
+import { projectEffectiveDay } from '../../../api/services/projectCatalog'
 import { mapConcurrent } from '../../../utils/mapConcurrent'
 import { RoleCode } from '../../../types/enums'
 import { SystemUserAccount } from '../../../types/domain'
@@ -83,7 +84,7 @@ export function usePersonnelState(triggerNotice: (msg: string, kind?: PersonnelN
   }, [newPersonnelRole, projectsList])
   const [assignExistingUserId, setAssignExistingUserId] = useState<string>('')
   const [assignExistingProjectIds, setAssignExistingProjectIds] = useState<string[]>([])
-  const [assignEffectiveFrom, setAssignEffectiveFrom] = useState<string>(new Date().toISOString().split('T')[0])
+  const [assignEffectiveFrom, setAssignEffectiveFrom] = useState(() => projectEffectiveDay(new Date()))
   const [assignReason, setAssignReason] = useState<string>('')
 
   const [primarySnapshot, setPrimarySnapshot] = useState<Awaited<ReturnType<typeof readPrimaryPmSnapshot>> | null>(null)

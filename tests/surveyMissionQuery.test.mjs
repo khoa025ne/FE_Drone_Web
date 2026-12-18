@@ -138,21 +138,24 @@ test('locking a baseline makes the derived count stale for every dataset in the 
 })
 
 test('warranty readback refreshes the matching survey form cache without reviving an old session', async () => {
-  const projectSource = await readFile(new URL('../src/api/services/projectQueries.ts', import.meta.url), 'utf8')
-  const closureSource = await readFile(new URL('../src/pages/(pm)/projects/projectClosureQuery.ts', import.meta.url), 'utf8')
-  const [projectModule, closureModule] = await Promise.all([projectSource, closureSource].map(async source => {
+  const paths = ['../src/api/services/projectQueries.ts', '../src/pages/(pm)/projects/projectClosureQuery.ts',
+    '../src/api/services/operationsDashboardService.ts', '../src/utils/serverValidation.ts']
+  const [projectModule, closureModule, dashboardModule, validationModule] = await Promise.all(paths.map(async path => {
+    const source = await readFile(new URL(path, import.meta.url), 'utf8')
     const { code } = await transform('const queryOptions = options => options\n' + source.replace(/^import .+$/gm, ''), { loader: 'ts', format: 'esm' })
     return import(`data:text/javascript,${encodeURIComponent(code)}`)
   }))
   const { projectListKey, refreshProjectFacts } = projectModule
   const { projectClosureQuery } = closureModule
+  const { operationsSummaryKey } = dashboardModule
+  const { extractServerFieldErrors } = validationModule
   const panel = await readFile(new URL('../src/pages/(pm)/project-overview/ProjectWarrantyCard.tsx', import.meta.url), 'utf8')
   const action = panel.match(/^  const submit = [\s\S]*?^  \}/m)?.[0]
   const { code } = await transform(action, { loader: 'ts' })
   const createSubmit = new Function('bindings', `const {
     supervisor, busy, ready, journalError, held, selectedHandover, scope, projectId, projectWarrantyService,
     queryClient, surveyWarrantyKey, refreshProjectFacts, projectClosureQuery, useAuthStore, auth, latest, setBusy, setError, setNotice,
-    setOpen, setForm, empty, setReviewedSource, setReload, exportError
+    setOpen, setForm, empty, setReviewedSource, setReload, exportError, operationsSummaryKey, setFieldErrors, extractServerFieldErrors
   } = bindings; ${code}; return submit`)
   const client = new QueryClient()
   const epoch = inputs.authEpoch
@@ -162,17 +165,18 @@ test('warranty readback refreshes the matching survey form cache without revivin
   const closureKey = projectClosureQuery(epoch, 'project').queryKey
   const otherClosure = projectClosureQuery(epoch, 'other').queryKey
   const listKey = projectListKey(epoch, auth.user.id, auth.user.role)
+  const summaryKey = operationsSummaryKey(epoch, auth.user.id, auth.user.role)
   const sources = { warranties: [{ warrantyId: 'new-valid-warranty' }] }
   let current = auth
   try {
     client.setQueryData(other, { warranties: [] })
-    for (const queryKey of [closureKey, otherClosure, listKey]) client.setQueryData(queryKey, {})
+    for (const queryKey of [closureKey, otherClosure, listKey, summaryKey]) client.setQueryData(queryKey, {})
     const submit = createSubmit({
       supervisor: true, ready: true, held: {}, scope: 'original', projectId: 'project',
       latest: { current: 'original' }, projectWarrantyService: { submit: async () => ({ sources }) },
-      queryClient: client, surveyWarrantyKey, refreshProjectFacts, projectClosureQuery,
+      queryClient: client, surveyWarrantyKey, refreshProjectFacts, projectClosureQuery, operationsSummaryKey, extractServerFieldErrors,
       useAuthStore: { getState: () => current }, auth,
-      setBusy() {}, setError() {}, setNotice() {}, setOpen() {}, setForm() {}, setReviewedSource() {}, setReload() {},
+      setBusy() {}, setError() {}, setNotice() {}, setOpen() {}, setForm() {}, setReviewedSource() {}, setReload() {}, setFieldErrors() {},
       exportError(error) { throw error },
     })
     const event = { preventDefault() {} }
@@ -181,12 +185,15 @@ test('warranty readback refreshes the matching survey form cache without revivin
     assert.deepEqual(client.getQueryData(other), { warranties: [] })
     assert.equal(client.getQueryState(closureKey).isInvalidated, true)
     assert.equal(client.getQueryState(listKey).isInvalidated, true)
+    assert.equal(client.getQueryState(summaryKey).isInvalidated, true)
     assert.equal(client.getQueryState(otherClosure).isInvalidated, false)
     client.clear()
     client.setQueryData(closureKey, {})
+    client.setQueryData(summaryKey, {})
     current = { ...auth, authEpoch: epoch + 1 }
     await submit(event)
     assert.equal(client.getQueryData(key), undefined)
     assert.equal(client.getQueryState(closureKey).isInvalidated, false)
+    assert.equal(client.getQueryState(summaryKey).isInvalidated, false)
   } finally { client.clear() }
 })

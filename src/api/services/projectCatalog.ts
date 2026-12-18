@@ -17,9 +17,28 @@ export interface ProjectCatalogResult {
   asOf: string | null
 }
 
+export function projectEffectiveDay(asOf: string | number | Date): string {
+  return new Date(new Date(asOf).getTime() + 7 * 3600_000).toISOString().slice(0, 10)
+}
+
+export async function readProjectCatalogHead(sort?: 'name', signal?: AbortSignal): Promise<ProjectCatalogResult> {
+  const actor = useAuthStore.getState()
+  const { data } = await apiClient.get<{ items: ProjectCatalogEntry[]; asOf: string }>('/projects', {
+    params: { ...(sort ? { sort } : {}), limit: 20 }, signal,
+  })
+  const current = useAuthStore.getState()
+  signal?.throwIfAborted()
+  if (current.authEpoch !== actor.authEpoch || current.user?.id !== actor.user?.id) throw new Error('Phiên đọc dự án đã thay đổi.')
+  if (!Array.isArray(data?.items) || typeof data.asOf !== 'string' || !Number.isFinite(Date.parse(data.asOf))) {
+    throw new Error('Danh sách đầu dự án thiếu mốc hiệu lực của máy chủ.')
+  }
+  return data
+}
+
 export const projectCatalogOptions = (epoch: number, id?: string, role?: string) => queryOptions({
   queryKey: ['project-catalog-raw', epoch, id, role] as const,
   staleTime: 60_000,
+  refetchOnWindowFocus: true,
   queryFn: async ({ signal }): Promise<ProjectCatalogResult> => {
     const items: ProjectCatalogEntry[] = []
     const ids = new Set<string>()
@@ -43,7 +62,10 @@ export const projectCatalogOptions = (epoch: number, id?: string, role?: string)
         ids.add(projectId)
         items.push(item)
       }
-      if (typeof data.asOf === 'string') asOf = data.asOf
+      if (typeof data.asOf === 'string' && Number.isFinite(Date.parse(data.asOf))) {
+        if (asOf && projectEffectiveDay(asOf) !== projectEffectiveDay(data.asOf)) throw new Error('Ngày hiệu lực dự án đã đổi trong lúc đọc. Tải lại trang đầu.')
+        asOf = data.asOf
+      }
       cursor = data.nextCursor || undefined
       if (cursor && cursors.has(cursor)) throw new Error('Cursor dự án bị lặp.')
       if (cursor) cursors.add(cursor)

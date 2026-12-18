@@ -174,6 +174,25 @@ export function getRoleLabel(role: RoleCode): string {
 }
 
 export const personnelService = {
+  async fetchOperationalAssignees(projectId: string, params: {
+    routeId: string; role: ProjectMemberRole; search?: string; cursor?: string; limit?: number; sort?: 'name'
+  }, signal?: AbortSignal): Promise<{ items: { userId: string; displayName: string }[]; nextCursor?: string | null }> {
+    const { authEpoch, user, isAuthenticated } = useAuthStore.getState()
+    const uuid = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
+    if (!isAuthenticated || user?.role !== RoleCode.PROJECT_MANAGER) throw new Error('Chỉ PM được đọc danh sách người nhận việc.')
+    if (!uuid(projectId) || !uuid(params.routeId)) throw new Error('Thiếu định danh dự án hoặc tuyến hợp lệ.')
+    if (params.role !== 'CREW' && params.role !== 'OPERATOR') throw new Error('Chọn vai trò Crew hoặc Operator.')
+    const { data } = await apiClient.get<{ items: { userId: string; displayName: string }[]; nextCursor?: string | null }>(
+      `/projects/${projectId}/assignees`, { params: { ...params, search: params.search?.trim() || undefined }, signal })
+    const current = useAuthStore.getState()
+    if (signal?.aborted || current.authEpoch !== authEpoch || current.user?.id !== user.id) throw new Error('Phiên đọc người nhận việc đã thay đổi.')
+    if (!Array.isArray(data?.items) || (data.nextCursor != null && (typeof data.nextCursor !== 'string' || !data.nextCursor)) ||
+      data.items.some(item => !uuid(item?.userId) || typeof item.displayName !== 'string') ||
+      new Set(data.items.map(item => item.userId.toLowerCase())).size !== data.items.length) {
+      throw new Error('Danh sách người nhận việc sai hợp đồng dữ liệu.')
+    }
+    return data
+  },
   // Directory only: choosing a PM must not depend on project/member/statistic reads.
   async fetchStaffDirectory(filters: { role?: string; status?: string; search?: string } = {}, signal?: AbortSignal): Promise<StaffUserDto[]> {
     const epoch = useAuthStore.getState().authEpoch

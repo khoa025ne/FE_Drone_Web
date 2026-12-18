@@ -2,6 +2,8 @@ import { useAuthStore } from '../../store/authStore'
 import { RoleCode } from '../../types/enums'
 import { personnelService, type PrimaryProjectManagerReadDto } from './personnelService'
 import { personnelSnapshot, PersonnelUiError } from './personnelScreen'
+import { projectEffectiveDay, readProjectCatalog, readProjectCatalogHead } from './projectCatalog'
+import { projectService } from './projectService'
 
 export interface PrimarySnapshot { projectId: string; targetId: string; current: PrimaryProjectManagerReadDto; target: Awaited<ReturnType<typeof personnelSnapshot>> }
 type Body = { primaryProjectManagerUserId: string; effectiveFrom: string; reason: string; expectedCurrentMembershipRowVersion: string; operationId: string }
@@ -30,7 +32,7 @@ export async function readPrimaryPmSnapshot(projectId: string, targetId: string,
 }
 export function primaryPmInputIssue(snapshot: PrimarySnapshot | null, date: string, reason: string, now = new Date()): string {
   if (!snapshot || !uuid(snapshot.projectId) || !uuid(snapshot.targetId) || snapshot.target.account.id !== snapshot.targetId || !/^\d{4}-\d{2}-\d{2}$/.test(snapshot.current?.validFrom || '') || !snapshot.current.membershipId || snapshot.current.userId === snapshot.targetId || !version(snapshot.current?.membershipVersion) || snapshot.target?.wireRole !== 'PM' || snapshot.target.account.status !== 'ACTIVE') return 'Chưa đọc được snapshot PM ACTIVE và phiên bản phân công hợp lệ.'
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date !== now.toISOString().slice(0, 10)) return 'Lệnh mới chỉ nhận ngày UTC hiện tại; không hỗ trợ đặt lịch tương lai.'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date !== projectEffectiveDay(now)) return 'Chọn ngày hiện tại theo giờ Việt Nam.'
   if (date <= snapshot.current.validFrom) return 'Ngày bàn giao phải sau ngày bắt đầu của PM chính hiện tại; không tự đổi ngày.'
   if (!reason.trim() || reason.trim().length > 1000) return 'Cần lý do Sup nhập, từ 1 đến 1000 ký tự.'
   return ''
@@ -59,6 +61,26 @@ export async function savePrimaryPm(snapshot?: PrimarySnapshot, date = '', reaso
     if (!receipt.previousMembershipId || held.previousMembershipId && receipt.previousMembershipId !== held.previousMembershipId || !receipt.currentMembershipId || !version(receipt.currentMembershipRowVersion)) throw new PersonnelUiError('Đã nhận receipt nhưng thiếu membership/version; không PUT lại.')
     const readback = await personnelService.getPrimaryProjectManager(held.projectId); current()
     if (!readback || readback.userId !== held.body.primaryProjectManagerUserId || readback.membershipId !== receipt.currentMembershipId || readback.membershipVersion !== receipt.currentMembershipRowVersion || readback.validFrom !== held.body.effectiveFrom) throw new PersonnelUiError('Readback PM chính/membership/version/ngày chưa khớp receipt; chỉ GET lại.')
+    const [catalog, named, members] = await Promise.all([
+      readProjectCatalogHead(),
+      readProjectCatalogHead('name'),
+      projectService.fetchProjectMembers(held.projectId),
+    ])
+    current()
+    const projectId = held.projectId
+    const pageMatches = [catalog, named].flatMap(page => page.items.filter(project => project.projectId === projectId))
+    if (pageMatches.length === 0) {
+      const full = await readProjectCatalog(undefined, true)
+      current()
+      const project = full.items.find(item => item.projectId === projectId)
+      if (project && full.asOf && catalog.asOf && projectEffectiveDay(full.asOf) === projectEffectiveDay(catalog.asOf)) pageMatches.push(project)
+    }
+    if (!catalog.asOf || !named.asOf || projectEffectiveDay(catalog.asOf) !== projectEffectiveDay(named.asOf) ||
+      projectEffectiveDay(catalog.asOf) < readback.validFrom ||
+      pageMatches.length === 0 || pageMatches.some(project => project.primaryProjectManagerUserId !== readback.userId) ||
+      !members.some(member => member.membershipId === readback.membershipId && member.userId === readback.userId && member.validFrom === readback.validFrom)) {
+      throw new PersonnelUiError('Danh mục và thành viên chưa khớp phân công PM chính. Thử lại để đọc đối chiếu.')
+    }
     sessionStorage.removeItem(key); memory.delete(key)
     return { projectId: held.projectId, assignment: readback, receipt }
   } catch (error: any) {

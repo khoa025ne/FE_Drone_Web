@@ -13,13 +13,17 @@ test('personnel detail supplies verified history for the selected user across pa
   const other = { ...current, userId: 'other', membershipId: 'other' }
   const reads = []
   let invalidDay = false
+  let effectiveAt
+  let boundedMembership
   const dependencies = {
     '../../utils/mapConcurrent': { mapConcurrent: async (items, _limit, fn) => Promise.all(items.map(fn)) },
     '../client': { apiClient: { get: async (path, { params }) => {
       reads.push([path, params.includeHistory, params.cursor])
       const data = params.cursor
         ? { items: [ended], asOf: invalidDay ? '2026-12-05' : '2026-12-06' }
-        : { items: [current, other], asOf: '2026-12-06', nextCursor: 'second' }
+        : effectiveAt
+          ? { items: [boundedMembership], asOf: effectiveAt }
+          : { items: [current, other], asOf: '2026-12-06', nextCursor: 'second' }
       return { data }
     } } },
     '../../store/authStore': { useAuthStore: { getState: () => ({ user, authEpoch: 1 }) } },
@@ -41,4 +45,15 @@ test('personnel detail supplies verified history for the selected user across pa
   const incomplete = await readPersonnelDetail('crew')
   assert.equal(incomplete.membershipHistory, undefined)
   assert.match(incomplete.assignmentError, /Chưa tải đầy đủ phân công/)
+
+  boundedMembership = { ...current, validFrom: '2026-12-17', validTo: '2026-12-18' }
+  for (const [instant, count] of [
+    ['2026-12-16T16:59:59Z', 0],
+    ['2026-12-16T17:00:00Z', 1],
+    ['2026-12-17T16:59:59Z', 1],
+    ['2026-12-17T17:00:00Z', 0],
+  ]) {
+    effectiveAt = instant
+    assert.equal((await readPersonnelDetail('crew')).assignments.length, count, instant)
+  }
 })
