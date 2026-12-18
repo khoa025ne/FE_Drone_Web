@@ -206,11 +206,19 @@ export async function decideVerificationSource(row: VerificationCase, point: Ver
   }
   const alreadyLinked = point.defectIds.length > 0 || worklist.items.some(item => item.sourceIds.includes(point.pointId))
   const target = worklist.items.find(item => item.defectId === input.targetDefectId && !item.sourceIds.includes(point.pointId))
-  if (input.action === 'LINK' ? alreadyLinked || !target : !input.classification?.defectTypeCode ||
-    !['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(input.classification.severity) ||
-    (input.action === 'SPLIT') !== alreadyLinked) throw new Error('Hành động hoặc phân loại chưa hợp lệ cho nguồn này.')
+  const typeCode = input.classification?.defectTypeCode?.trim().toUpperCase()
+  if (input.action === 'LINK' ? alreadyLinked || !target : !typeCode || typeCode === 'REPAIR_PATCH' ||
+    !['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].includes(input.classification?.severity ?? '') ||
+    (input.action === 'SPLIT') !== alreadyLinked) throw new Error('Hành động hoặc phân loại chưa hợp lệ cho nguồn này (không dùng REPAIR_PATCH cho lỗi mới).')
+  const payload = {
+    ...input,
+    targetDefectId: input.action === 'LINK' ? input.targetDefectId : null,
+    reason: input.reason.trim(),
+    sourceIds: [point.pointId],
+    evidenceFileIds: [...new Set(point.evidenceRefs.map(ref => ref.fileId))],
+  }
   const data = await submit(RoleCode.PROJECT_MANAGER, [row.projectId, routeId, point.pointId], `/projects/${row.projectId}/routes/${routeId}/source-decisions`,
-    { ...input, reason: input.reason.trim(), sourceIds: [point.pointId], evidenceFileIds: [...new Set(point.evidenceRefs.map(ref => ref.fileId))] }, worklist.etag, key)
+    payload, worklist.etag, key)
   const report = row.reports.find(report => report.points.includes(point))
   if (!uuid(data?.defectId) || !data.version || !Array.isArray(data.affectedReportIds) || !data.affectedReportIds.every(uuid) ||
     !report || !data.affectedReportIds.includes(report.reportId)) throw new Error('Chưa xác minh được thay đổi nguồn. Dùng lại yêu cầu trước khi đổi nội dung.')
