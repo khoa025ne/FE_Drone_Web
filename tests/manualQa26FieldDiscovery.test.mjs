@@ -142,12 +142,18 @@ test('MANUAL-QA-26 behavior: buildFieldObservationDecisionBody & formatObservati
 })
 
 test('MANUAL-QA-26 behavior: Notification FieldObservation deep link & DefectSources FIELD_OBSERVATION support', async () => {
-  const notifLabels = await loadTsModule('../src/pages/(pm)/notifications/notificationLabels.ts', {})
+  const operationsLinks = await loadTsModule('../src/utils/operationsSourceLink.ts', {})
+  const notifLabels = await loadTsModule('../src/pages/(pm)/notifications/notificationLabels.ts', {
+    '../../../utils/operationsSourceLink': operationsLinks,
+  })
   assert.equal(notifLabels.notificationTitle({ sourceKind: 'FieldObservation' }), 'Lỗi phát sinh cần xem xét')
   assert.equal(
     notifLabels.notificationLink({ notificationId: 'n1', sourceKind: 'FieldObservation', sourceId: 'obs-123', projectId: 'proj-9' }, '/pm'),
     '/pm/ai-inbox?tab=field-observations&observationId=obs-123&projectId=proj-9',
   )
+  const mission = { notificationId: 'n2', sourceKind: 'DroneMission', sourceId: 'mission-1', projectId: 'proj-9' }
+  assert.equal(notifLabels.notificationLink(mission, '/pm'), '/pm/drone-mission/mission-1?projectId=proj-9')
+  assert.equal(notifLabels.notificationLink(mission, '/sup'), undefined)
 
   const defectSources = await loadTsModule('../src/api/services/defectSourcesService.ts', {
     '../client': { apiClient: {} },
