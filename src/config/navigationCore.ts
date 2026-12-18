@@ -195,6 +195,14 @@ export const PM_NAV_GROUPS: NavGroupCore[] = [
         description: 'Hàng đợi hư hỏng AI phát hiện chờ xác minh',
       },
       {
+        id: 'pm-defect-records',
+        label: 'Hồ sơ lỗi',
+        path: '/pm/defect-records',
+        iconId: 'fieldTasks',
+        keywords: ['ho so loi', 'khiem khuyet', 'defect', 'tra cuu'],
+        description: 'Tra cứu hồ sơ hư hỏng đã xác minh theo dự án',
+      },
+      {
         id: 'pm-fast-track',
         label: 'Điều phối nhanh',
         path: '/pm/fast-track',
@@ -359,6 +367,14 @@ export const SUP_NAV_GROUPS: NavGroupCore[] = [
         iconId: 'inbox',
         keywords: ['phan anh', 'vu viec', 'tiep nhan', 'case'],
         description: 'Tổng hợp phản ánh hiện trường & đề xuất xử lý',
+      },
+      {
+        id: 'sup-defect-records',
+        label: 'Hồ sơ lỗi',
+        path: '/sup/defect-records',
+        iconId: 'fieldTasks',
+        keywords: ['ho so loi', 'khiem khuyet', 'defect', 'tra cuu'],
+        description: 'Tra cứu hồ sơ hư hỏng đã xác minh theo dự án',
       },
       {
         id: 'sup-surveys',
@@ -897,6 +913,16 @@ export const PM_ROUTE_REGISTRY: RouteRegistryNode[] = [
     permission: 'PM_OR_SUPERVISOR',
     isFullBleed: true,
   },
+  {
+    id: 'pm-defect-records',
+    role: 'PROJECT_MANAGER',
+    pattern: '/pm/defect-records',
+    parentId: 'pm-dashboard',
+    label: 'Hồ sơ lỗi',
+    sidebarItemId: 'pm-defect-records',
+    navGroupId: 'surveys',
+    permission: 'PM_OR_SUPERVISOR',
+  },
 ]
 
 export const SUP_ROUTE_REGISTRY: RouteRegistryNode[] = [
@@ -1269,6 +1295,16 @@ export const SUP_ROUTE_REGISTRY: RouteRegistryNode[] = [
     navGroupId: 'tommy',
     permission: 'PM_OR_SUPERVISOR',
     isFullBleed: true,
+  },
+  {
+    id: 'sup-defect-records',
+    role: 'SUPERVISOR',
+    pattern: '/sup/defect-records',
+    parentId: 'sup-dashboard',
+    label: 'Hồ sơ lỗi',
+    sidebarItemId: 'sup-defect-records',
+    navGroupId: 'surveys',
+    permission: 'PM_OR_SUPERVISOR',
   },
 ]
 
