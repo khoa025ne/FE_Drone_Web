@@ -22,7 +22,6 @@ import {
 import { RouteErrorBoundary } from '../ui/ErrorBoundaries'
 import { isFullBleedWorkspace } from '../../config/navigation'
 import { scrollMainTo } from '../../utils/mainScroll'
-import { TommyProvider } from '../../features/tommy/TommyProvider'
 import './officeLayout.css'
 
 const SIDEBAR_STORAGE_KEY = 'roadguard.sidebar.open'
@@ -141,7 +140,6 @@ export function OfficeLayout() {
     <NavigationIntentContext.Provider value={navIntentValue}>
       <BreadcrumbProvider>
       <ArcProvider link={ArcRouterLink}>
-      <TommyProvider>
       <div className="rg-office-layout min-h-dvh md:h-dvh md:overflow-hidden relative">
         {/* Ambient Holographic Stage */}
         <div className="rg-ambient-stage" aria-hidden="true">
@@ -207,7 +205,6 @@ export function OfficeLayout() {
           )}
         </SidebarProvider>
       </div>
-      </TommyProvider>
     </ArcProvider>
       </BreadcrumbProvider>
     </NavigationIntentContext.Provider>
