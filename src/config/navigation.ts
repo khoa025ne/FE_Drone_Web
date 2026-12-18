@@ -19,6 +19,7 @@ import {
   UserCircle,
   SunMoon,
   PanelLeft,
+  Bot,
 } from 'lucide-react'
 import { RoleCode } from '../types/enums'
 import {
@@ -67,6 +68,7 @@ export const NAV_ICON_MAP: Record<NavIconId, NavIconComponent> = {
   profile: UserCircle,
   theme: SunMoon,
   sidebar: PanelLeft,
+  tommy: Bot,
 }
 
 export interface NavSubItem extends NavSubItemCore {

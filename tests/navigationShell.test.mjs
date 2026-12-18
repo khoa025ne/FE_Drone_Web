@@ -18,8 +18,8 @@ test('getNavGroupsData isolates PM and SUP navigation trees', () => {
   const pmGroups = nav.getNavGroupsData('PROJECT_MANAGER')
   const supGroups = nav.getNavGroupsData('SUPERVISOR')
 
-  assert.equal(pmGroups.length, 5)
-  assert.equal(supGroups.length, 5)
+  assert.equal(pmGroups.length, 6)
+  assert.equal(supGroups.length, 6)
 
   const pmPaths = pmGroups.flatMap((g) => (g.directPath ? [g.directPath] : g.items.map((i) => i.path)))
   const supPaths = supGroups.flatMap((g) => (g.directPath ? [g.directPath] : g.items.map((i) => i.path)))
@@ -59,7 +59,7 @@ test('AI experimentation deep links remain available without navigation commands
 test('100% of rendered /pm and /sup routes in App.tsx map to an explicit ROUTE_REGISTRY node', async () => {
   const appSrc = await readFile(new URL('../src/App.tsx', import.meta.url), 'utf8')
   const pmSection = appSrc.slice(appSrc.indexOf('path="/pm"'), appSrc.indexOf('path="/sup"'))
-  const supSection = appSrc.slice(appSrc.indexOf('path="/sup"'), appSrc.indexOf('{/* Default route */}'))
+  const supSection = appSrc.slice(appSrc.indexOf('path="/sup"'), appSrc.indexOf('{/* Public Landing Page at root */}'))
 
   const extractRoutes = (section, prefix) => {
     const routes = []

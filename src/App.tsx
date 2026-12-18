@@ -78,6 +78,7 @@ const ProjectTimelinePage = lazy(() => import('./pages/(pm)/project-timeline/Pro
 const SystemControl = lazy(() => import('./pages/(sup)/SystemControl').then(module => ({ default: module.SystemControl })))
 const PersonnelManagement = lazy(() => import('./pages/(sup)/PersonnelManagement').then(module => ({ default: module.PersonnelManagement })))
 const ProfilePage = lazy(() => import('./pages/(pm)/ProfilePage').then(module => ({ default: module.ProfilePage })))
+const TommyFullPage = lazy(() => import('./features/tommy/TommyFullPage').then(module => ({ default: module.TommyFullPage })))
 
 const SYSTEM_LAB_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_SYSTEM_LAB === 'true'
 const SystemExperienceLab = SYSTEM_LAB_ENABLED
@@ -171,6 +172,7 @@ const router = createBrowserRouter(createRoutesFromElements(
         <Route path="team" element={<PersonnelManagement />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="notifications" element={<NotificationsHandoffHub />} />
+        <Route path="tommy" element={<TommyFullPage />} />
       </Route>
     </Route>
 
@@ -228,6 +230,7 @@ const router = createBrowserRouter(createRoutesFromElements(
         <Route path="profile" element={<ProfilePage />} />
         <Route path="signoff" element={<Navigate to="/sup/acceptance" replace />} />
         <Route path="notifications" element={<NotificationsHandoffHub />} />
+        <Route path="tommy" element={<TommyFullPage />} />
       </Route>
     </Route>
 

@@ -26,6 +26,7 @@ export type NavIconId =
   | 'profile'
   | 'theme'
   | 'sidebar'
+  | 'tommy'
 
 export type DynamicBreadcrumbSlot =
   | 'project'
@@ -305,6 +306,12 @@ export const PM_NAV_GROUPS: NavGroupCore[] = [
       },
     ],
   },
+  {
+    id: 'tommy',
+    title: 'Tommy AI',
+    iconId: 'tommy',
+    directPath: '/pm/tommy',
+  },
 ]
 
 export const SUP_NAV_GROUPS: NavGroupCore[] = [
@@ -481,6 +488,12 @@ export const SUP_NAV_GROUPS: NavGroupCore[] = [
         description: 'Thông tin tài khoản Kỹ sư Giám sát',
       },
     ],
+  },
+  {
+    id: 'tommy',
+    title: 'Tommy AI',
+    iconId: 'tommy',
+    directPath: '/sup/tommy',
   },
 ]
 
@@ -873,6 +886,17 @@ export const PM_ROUTE_REGISTRY: RouteRegistryNode[] = [
     navGroupId: 'reports',
     permission: 'PM_OR_SUPERVISOR',
   },
+  {
+    id: 'pm-tommy',
+    role: 'PROJECT_MANAGER',
+    pattern: '/pm/tommy',
+    parentId: 'pm-dashboard',
+    label: 'Trợ lý Tommy AI',
+    sidebarItemId: 'tommy',
+    navGroupId: 'tommy',
+    permission: 'PM_OR_SUPERVISOR',
+    isFullBleed: true,
+  },
 ]
 
 export const SUP_ROUTE_REGISTRY: RouteRegistryNode[] = [
@@ -1234,6 +1258,17 @@ export const SUP_ROUTE_REGISTRY: RouteRegistryNode[] = [
     sidebarItemId: 'sup-profile',
     navGroupId: 'reports',
     permission: 'PM_OR_SUPERVISOR',
+  },
+  {
+    id: 'sup-tommy',
+    role: 'SUPERVISOR',
+    pattern: '/sup/tommy',
+    parentId: 'sup-dashboard',
+    label: 'Trợ lý Tommy AI',
+    sidebarItemId: 'tommy',
+    navGroupId: 'tommy',
+    permission: 'PM_OR_SUPERVISOR',
+    isFullBleed: true,
   },
 ]
 

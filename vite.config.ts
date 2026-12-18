@@ -67,9 +67,25 @@ const ubuntuDevServer = () => ({
 })
 
 const proxyTarget = process.env.VITE_PROXY_TARGET || 'https://roadguardsystem.tail79aea8.ts.net'
+const tommyProxyTarget = process.env.VITE_TOMMY_API_TARGET || 'http://127.0.0.1:18010'
 const isLocalTarget = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(proxyTarget)
 
 const createApiProxy = () => ({
+  '/tommy-api': {
+    rewrite: (reqPath: string) => reqPath.replace(/^\/tommy-api/, '') || '/',
+    target: tommyProxyTarget,
+    agent: tommyProxyTarget.startsWith('https:') ? upstreamHttpsAgent : upstreamHttpAgent,
+    changeOrigin: true,
+    secure: false,
+    configure: (proxy: import('vite').HttpProxy.Server) => {
+      attachProxyAbortCleanup(proxy)
+      proxy.on('proxyReq', (proxyReq) => {
+        // Server-to-server local proxy on 127.0.0.1; remove browser Origin so Tommy local_boundary remains fail-closed
+        proxyReq.removeHeader('origin')
+        proxyReq.removeHeader('cookie')
+      })
+    },
+  },
   '/api': {
     rewrite: (reqPath: string) => (reqPath === '/api/swagger/v1/swagger.json' ? '/swagger/v1/swagger.json' : reqPath),
     target: proxyTarget,
