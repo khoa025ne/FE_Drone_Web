@@ -7,7 +7,7 @@ import { RoleCode } from '../../../types/enums'
 import { listOperationalRoutes } from '../../../api/services/operationalRouteService'
 import { isOperationalId, sameId } from '../../../api/services/pm13FieldDomain'
 import { pm13Field, type Versioned } from '../../../api/services/pm13FieldService'
-import { pm13Operations } from '../../../api/services/pm13OperationsService'
+import { pm13Operations, type OperationsPackageQueue } from '../../../api/services/pm13OperationsService'
 import { pm13Packages, type PackagePlan, type PlanLine } from '../../../api/services/pm13PackageService'
 import { OperationalError, OperationalPaging, OperationalProject, operationalKind, operationalState, operationalTime, useOperationalCommand, useOperationalPages, useOperationalScope } from '../field-tasks/OperationalControls'
 
@@ -25,12 +25,23 @@ export function OperationalPackageList({ view }: { view: 'proposals' | 'acceptan
   const { projectId, params, setParams, actor, scope } = value
   const base = actor?.role === RoleCode.SUPERVISOR ? '/sup' : '/pm'
   const state = params.get('state') ?? '', waiting = params.get('waitingFor'), submission = params.get('submission')
+  const isSup = actor?.role === RoleCode.SUPERVISOR
+  const queueParam: OperationsPackageQueue | undefined = isSup
+    ? view === 'acceptance'
+      ? 'pendingAcceptance'
+      : submission === 'FIRST'
+        ? 'newPlans'
+        : submission === 'RESUBMITTED'
+          ? 'resubmittedPlans'
+          : waiting === 'SUPERVISOR'
+            ? 'pendingApproval'
+            : undefined
+    : undefined
   const creating = view === 'proposals' && actor?.role === RoleCode.PROJECT_MANAGER && params.get('create') === 'true'
   const [typed, setTyped] = useState(''), [search, setSearch] = useState('')
-  const query = useOperationalPages(['pm13-packages', ...scope, projectId, state, search], !!projectId && !creating,
-    (cursor, signal) => pm13Operations.packages(projectId, { cursor, state: states.includes(state) ? state : undefined, search }, signal), row => row.packageId)
-  const rows = (query.isError ? [] : query.rows).filter(row => (!waiting || row.waitingFor === waiting) &&
-    (submission === 'FIRST' ? row.revision === 1 : submission === 'RESUBMITTED' ? (row.revision ?? 0) > 1 : true))
+  const query = useOperationalPages(['pm13-packages', ...scope, projectId, state, queueParam ?? '', search], !!projectId && !creating,
+    (cursor, signal) => pm13Operations.packages(projectId, { cursor, state: states.includes(state) ? state : undefined, queue: queueParam, search }, signal), row => row.packageId)
+  const rows = query.isError ? [] : query.rows
   function patch(change: Record<string, string | null>) {
     const next = new URLSearchParams(params)
     next.set('source', 'operations')

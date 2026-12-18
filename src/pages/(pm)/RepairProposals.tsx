@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { scrollMainTo } from '../../utils/mainScroll'
 import { PanelButton, PanelShell } from '../../components/ui/PanelKit'
 import { ArrowLeft } from 'lucide-react'
@@ -17,6 +17,8 @@ import { ObligationTransferPanel } from './repair-proposals/ObligationTransferPa
 import { ResponsibilityItemPanel } from './repair-proposals/ResponsibilityItemPanel'
 import type { ProjectChoice } from './repair-proposals/ProjectSelect'
 import { useRepairProposalsState } from './repair-proposals/useRepairProposalsState'
+import { OperationalPackageList } from './repair-proposals/OperationalPackageList'
+import { OperationalPackageDetail } from './repair-proposals/OperationalPackageDetail'
 import type {
   ProposalWorkPackage,
   UnassignedDefectItem,
@@ -75,9 +77,20 @@ function RepairTransferSection({ projects, initialProjectId }: { projects: Proje
   </PanelShell>
 }
 
-export const RepairProposals: React.FC = () => (
-  <CaseNavigationGuard recordParameter="repairPackageId"><RepairProposalsContent /></CaseNavigationGuard>
-)
+export const RepairProposals: React.FC = () => {
+  const [params] = useSearchParams()
+  if (params.get('source') === 'operations' || params.has('state') || params.has('waitingFor')) {
+    const packageId = params.get('repairPackageId')
+    return packageId ? <OperationalPackageDetail packageId={packageId} view="proposal" /> : <OperationalPackageList view="proposals" />
+  }
+  const projectId = params.get('projectId')
+  return <>
+    {!params.has('repairPackageId') && <Link className="rg-btn mb-3" to={'?' + new URLSearchParams({
+      source: 'operations', ...(projectId ? { projectId } : {}),
+    })}>Phương án theo dự án</Link>}
+    <CaseNavigationGuard recordParameter="repairPackageId"><RepairProposalsContent /></CaseNavigationGuard>
+  </>
+}
 
 function RepairProposalsContent() {
   const authEpoch = useAuthStore(state => state.authEpoch)

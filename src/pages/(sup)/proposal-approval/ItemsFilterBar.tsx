@@ -1,5 +1,5 @@
 import React from 'react'
-import { Search } from 'lucide-react'
+import { CompactStatusBar, type CompactStatusItem } from '../../../components/ui/CompactStatusBar'
 
 export interface ItemsFilterBarProps {
   isSupervisor: boolean
@@ -29,74 +29,51 @@ export const ItemsFilterBar: React.FC<ItemsFilterBarProps> = ({
   setSearchTerm,
   stats,
 }) => {
-  const tabs: {
-    key: ItemsFilterBarProps['filterTab']
-    label: string
-    count: number
-  }[] = [
+  const tabs: CompactStatusItem<ItemsFilterBarProps['filterTab']>[] = [
     { key: 'ALL', label: 'Tất cả', count: stats.total },
-    { key: 'PENDING', label: 'Chờ thẩm định', count: stats.pending },
-    { key: 'APPROVED', label: 'Đã duyệt', count: stats.approved },
+    { key: 'PENDING', label: 'Chờ thẩm định', count: stats.pending, tone: 'warning' },
+    { key: 'APPROVED', label: 'Đã duyệt', count: stats.approved, tone: 'success' },
     {
       key: 'REQUEST_EVIDENCE',
       label: 'Cần khắc phục',
       count: stats.evidence + stats.reconsider,
+      tone: 'info',
     },
-    { key: 'REJECTED', label: 'Đã hủy', count: stats.rejected },
+    { key: 'REJECTED', label: 'Đã hủy', count: stats.rejected, tone: 'danger' },
   ]
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display font-bold text-base text-[var(--rg-text)]">
-            Danh sách hạng mục kỹ thuật
-          </h2>
-          <p className="text-xs text-[var(--rg-text-muted)] mt-0.5">
-            {isSupervisor
-              ? 'Thẩm định hồ sơ hư hỏng, khối lượng kỹ thuật và giải pháp đề xuất'
-              : 'Kiểm tra giải pháp kỹ thuật và phân công tổ thi công'}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5 pb-1 md:pb-0">
-          {tabs.map((t) => {
-            const active = filterTab === t.key
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => {
-                  setFilterTab(t.key)
-                  setCurrentPage(1)
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer border ${
-                  active
-                    ? 'bg-[#f97316] text-white border-[#ea580c] shadow-xs'
-                    : 'bg-[var(--rg-surface-subtle)] border-[var(--rg-border)] text-[var(--rg-text-secondary)] hover:border-[#f97316]/50'
-                }`}
-              >
-                {t.label} ({t.count})
-              </button>
-            )
-          })}
-        </div>
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display font-bold text-base text-[var(--rg-text)]">
+          Danh sách hạng mục kỹ thuật
+        </h2>
+        <p className="text-xs text-[var(--rg-text-muted)]">
+          {isSupervisor
+            ? 'Thẩm định hồ sơ hư hỏng, khối lượng kỹ thuật và giải pháp đề xuất'
+            : 'Kiểm tra giải pháp kỹ thuật và phân công tổ thi công'}
+        </p>
       </div>
 
-      <div className="relative w-full max-w-md">
-        <Search className="w-4 h-4 text-[var(--rg-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => {
-            setSearchTerm(e.target.value)
+      <CompactStatusBar
+        bare
+        items={tabs}
+        activeKey={filterTab}
+        onSelect={(key) => {
+          setFilterTab(key)
+          setCurrentPage(1)
+        }}
+        ariaLabel="Lọc hạng mục kỹ thuật theo trạng thái"
+        search={{
+          value: searchTerm,
+          onChange: (val) => {
+            setSearchTerm(val)
             setCurrentPage(1)
-          }}
-          placeholder="Tìm theo mã hạng mục, hư hỏng, lý trình, giải pháp..."
-          aria-label="Tìm kiếm hạng mục kỹ thuật"
-          className="rg-field w-full !pl-9"
-        />
-      </div>
+          },
+          placeholder: 'Tìm theo mã hạng mục, hư hỏng, lý trình, giải pháp...',
+          ariaLabel: 'Tìm kiếm hạng mục kỹ thuật',
+        }}
+      />
     </div>
   )
 }

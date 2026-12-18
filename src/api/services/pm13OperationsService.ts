@@ -79,6 +79,12 @@ async function readPage<T extends OperationalRow>(projectId: string, resource: s
   return { ...data, nextCursor: data.nextCursor ?? null }
 }
 
+export type OperationsPackageQueue =
+  | 'pendingApproval'
+  | 'newPlans'
+  | 'resubmittedPlans'
+  | 'pendingAcceptance'
+
 export const pm13Operations = {
   tasks(projectId: string, filters: OperationsFilters & { state?: string; crewId?: string; priority?: string }, signal?: AbortSignal) {
     return readPage<OperationsTask>(projectId, 'tasks', row => row.taskId, filters, signal)
@@ -86,7 +92,17 @@ export const pm13Operations = {
   results(projectId: string, filters: OperationsFilters & { taskId?: string; defectId?: string; canReview?: boolean }, signal?: AbortSignal) {
     return readPage<OperationsResult>(projectId, 'results', row => row.resultId, filters, signal)
   },
-  packages(projectId: string, filters: OperationsFilters & { state?: string; caseId?: string; defectId?: string }, signal?: AbortSignal) {
+  packages(
+    projectId: string,
+    filters: OperationsFilters & {
+      state?: string
+      caseId?: string
+      defectId?: string
+      queue?: OperationsPackageQueue
+      sort?: string
+    },
+    signal?: AbortSignal,
+  ) {
     return readPage<OperationsPackage>(projectId, 'packages', row => row.packageId, filters, signal)
   },
 }

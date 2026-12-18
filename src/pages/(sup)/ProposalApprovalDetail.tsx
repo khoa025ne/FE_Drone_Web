@@ -12,6 +12,7 @@ import { ApprovalStatsBar } from './proposal-approval/ApprovalStatsBar'
 import { ApprovalItemsTable } from './proposal-approval/ApprovalItemsTable'
 import { ApprovalModals } from './proposal-approval/ApprovalModals'
 import { useProposalApprovalState } from './proposal-approval/useProposalApprovalState'
+import { OperationalPackageDetail } from '../(pm)/repair-proposals/OperationalPackageDetail'
 
 export type { ItemApprovalStatus, RepairItemDetail }
 
@@ -20,6 +21,7 @@ export const ProposalApprovalDetail: React.FC = () => {
   const { search } = useLocation()
   const epoch = useAuthStore((s) => s.authEpoch)
   const params = new URLSearchParams(search)
+  if (params.get('source') === 'operations') return <OperationalPackageDetail packageId={id} view="proposal" />
   return <ApprovalDetail key={JSON.stringify([epoch, id, params.get('projectId'), params.get('itemId')])} id={id} />
 }
 

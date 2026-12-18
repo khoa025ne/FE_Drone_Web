@@ -37,4 +37,13 @@ export function invalidateRepairWorkflow(
   refresh({ queryKey: ['defect-repair-profiles', epoch, userId, projectId] })
   refresh({ queryKey: ['sup-dashboard', epoch, userId, role] })
   refresh({ queryKey: ['project-overviews', epoch, userId, role] })
+  refresh({
+    queryKey: ['operations-summary', epoch, userId, role],
+    predicate: ({ queryKey: [, , , , requested] }) =>
+      Array.isArray(requested) && (requested.length === 0 || requested.includes(projectId)),
+  })
+  refresh({
+    queryKey: ['operations-schedule', epoch, userId, role],
+    predicate: ({ queryKey: [, , , , requested] }) => requested === undefined || requested === projectId,
+  })
 }
