@@ -23,6 +23,7 @@ import { ReviewModals } from './ai-review/ReviewModals'
 import './ai-review/inbox-icons.css'
 import { useAIReviewState } from './ai-review/useAIReviewState'
 import { CaseReportMediaProvider } from './ai-review/useCaseReportMedia'
+import { OperationalCaseQueue } from './ai-review/OperationalCaseQueue'
 
 export type { TriageCase } from './ai-review/types'
 
@@ -41,6 +42,18 @@ function InboxContent() {
   const inboxTab = !isSupervisor && searchParams.get('tab') === 'field-observations' ? 'field-observations' : 'cases'
   const obsProjectParam = searchParams.get('projectId') || ''
   const obsIdParam = searchParams.get('observationId') || ''
+  const showCatalog = searchParams.get('view') === 'catalog'
+  const historyParam = searchParams.get('history')
+  const caseHistory = historyParam === 'HISTORICAL' || historyParam === 'ALL' ? historyParam : 'ACTIVE'
+  const caseSearch = searchParams.get('search') || ''
+  const setListParam = (key: 'view' | 'search' | 'projectId' | 'history', value: string) => {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous)
+      if (value) next.set(key, value)
+      else next.delete(key)
+      return next
+    }, { replace: true, state: navigation })
+  }
   const switchInboxTab = (next: 'cases' | 'field-observations') => {
     setSearchParams(prev => {
       const copy = new URLSearchParams(prev)
@@ -189,6 +202,23 @@ function InboxContent() {
             />
           ) : (
           <div className="min-w-0 space-y-4">
+            <Tabs value={showCatalog ? 'catalog' : 'queue'} onValueChange={value => setListParam('view', value === 'catalog' ? 'catalog' : '')}>
+              <TabsList>
+                <TabsTrigger value="queue">{isSupervisor ? 'Chờ điều phối' : 'Chờ xác minh'}</TabsTrigger>
+                <TabsTrigger value="catalog">Danh mục hồ sơ</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {!showCatalog ? <OperationalCaseQueue
+              key={caseSearch} supervisor={isSupervisor} projects={activeProjects} projectId={obsProjectParam}
+              history={caseHistory} search={caseSearch} loadingProjects={state.isLoading} error={state.loadError}
+              chooseProject={value => setListParam('projectId', value)} changeSearch={value => setListParam('search', value)}
+              changeHistory={value => setListParam('history', value)}
+              select={row => state.intake.openCase(row.caseId, false, true, {
+                reportId: row.reportId,
+                ...('pointId' in row ? { pointId: row.pointId, projectId: row.projectId, isHistorical: row.isHistorical } : {}),
+              })}
+              retryProjects={state.retryLoad}
+            /> : <>
             <section aria-label="Bộ lọc hồ sơ" className="min-w-0">
               <ReviewFilterBar
                 totalCount={cases.length}
@@ -258,6 +288,7 @@ function InboxContent() {
                 </div>
               )}
             </section>
+            </>}
           </div>
           )}
         </div>

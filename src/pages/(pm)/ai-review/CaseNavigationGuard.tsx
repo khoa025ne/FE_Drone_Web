@@ -6,17 +6,17 @@ import { AppDialog } from '../../../components/ui/OverlayKit'
 import { useAuthStore } from '../../../store/authStore'
 import { useToastStore } from '../../../store/toastStore'
 
-type Guard = { dirty: boolean; busy: boolean; reportId?: string }
+type Guard = { dirty: boolean; busy: boolean; reportId?: string; trackPoint?: boolean }
 const CaseGuardContext = createContext<Map<symbol, Guard> | null>(null)
 
-export function useCaseNavigationState(dirty: boolean, busy: boolean, reportId?: string) {
+export function useCaseNavigationState(dirty: boolean, busy: boolean, reportId?: string, trackPoint?: boolean) {
   const guards = useContext(CaseGuardContext)
   const key = useRef(Symbol())
   useLayoutEffect(() => {
     const id = key.current
-    guards?.set(id, { dirty, busy, reportId })
+    guards?.set(id, { dirty, busy, reportId, trackPoint })
     return () => { guards?.delete(id) }
-  }, [guards, dirty, busy, reportId])
+  }, [guards, dirty, busy, reportId, trackPoint])
 }
 
 function leavesRecord(current: Location, next: Location, parameter: string) {
@@ -36,10 +36,12 @@ export function CaseNavigationGuard({ children, recordParameter = 'caseId' }: { 
     const nextParams = new URLSearchParams(next.search)
     const leavingRecord = leavesRecord(location, next, recordParameter) ||
       ['projectId', 'flightProject', 'project', 'taskProjectId'].some(key => currentParams.get(key) !== nextParams.get(key))
-    const currentReport = new URLSearchParams(location.search).get('reportId')
-    const nextReport = new URLSearchParams(next.search).get('reportId')
+    const currentReport = currentParams.get('reportId')
+    const nextReport = nextParams.get('reportId')
+    const changedPoint = currentParams.get('pointId') !== nextParams.get('pointId')
     return [...guards.values()].filter(guard =>
-      leavingRecord || (guard.reportId && currentReport !== nextReport && guard.reportId !== nextReport),
+      leavingRecord || (guard.reportId && currentReport !== nextReport && guard.reportId !== nextReport) ||
+      (guard.trackPoint && changedPoint),
     )
   }
 

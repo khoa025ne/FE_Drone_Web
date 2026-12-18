@@ -1,6 +1,7 @@
 import { useCaseReportMedia, reportSourceLabelForCase } from './useCaseReportMedia'
 import type { CaseEvidenceRequestState } from './useCaseEvidenceRequest'
 import React from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { DrawerReportDetails } from './DrawerReportDetails'
 import { ReportRoutingPanel } from './ReportRoutingPanel'
@@ -12,6 +13,7 @@ import { DrawerClusterDeduplication } from './DrawerClusterDeduplication'
 import { DrawerReporterInfo } from './DrawerReporterInfo'
 import { DrawerMergedReportsList } from './DrawerMergedReportsList'
 import { DrawerDecisionForm } from './DrawerDecisionForm'
+import { OperationalCaseActions } from './OperationalCaseActions'
 
 export interface ReviewDetailDrawerProps {
   onCaseChanged?: () => void
@@ -75,6 +77,8 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
   onToggleClusterItem,
 }) => {
   const media = useCaseReportMedia()
+  const [params] = useSearchParams()
+  const operational = !!params.get('reportId') && params.get('view') !== 'catalog'
   const sourceLabel = reportSourceLabelForCase(selectedCase.id, media, selectedCase.source_label)
 
   return (
@@ -89,11 +93,10 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
             <DrawerReporterInfo
               sourceLabel={sourceLabel}
               selectedCase={selectedCase}
-              onOpenTriageProject={onOpenTriageProject}
+              onOpenTriageProject={operational && isSupervisor ? undefined : onOpenTriageProject}
               onSplitReport={isSupervisor ? undefined : async reportId => { await onUnlinkReport(reportId) }}
               isSupervisor={isSupervisor}
             />
-
             <DrawerDecisionBanners
               selectedCase={selectedCase}
               setSelectedCaseId={setSelectedCaseId}
@@ -102,8 +105,10 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
               isSupervisor={isSupervisor}
             />
 
-            <ReportRoutingPanel key={selectedCase.id} caseId={selectedCase.id} caseVersion={selectedCase.etag || selectedCase.version} caseStatus={selectedCase.case_status} routingDisposition={selectedCase.routingDisposition} onCaseChanged={onCaseChanged} onNotify={onDefectRecorded}>
-              {(map, routingDecision) => <>
+            <ReportRoutingPanel key={selectedCase.id} caseId={selectedCase.id} caseVersion={selectedCase.etag || selectedCase.version} caseStatus={selectedCase.case_status} routingDisposition={selectedCase.routingDisposition} onCaseChanged={onCaseChanged} onNotify={onDefectRecorded} showDecision={!operational}>
+              {(map, routingDecision, candidates) => <>
+                {operational && <OperationalCaseActions selectedCase={selectedCase} supervisor={isSupervisor}
+                  routeNames={candidates} onChange={onCaseChanged} />}
                 <div className="grid gap-3 lg:grid-cols-2 items-start">
                   <DrawerMediaViewer
                     sourceLabel={sourceLabel}
@@ -133,7 +138,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                   onUnlinkReport={onUnlinkReport}
                 />
 
-                <div className={routingDecision ? 'grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}>
+                {!operational && <div className={routingDecision ? 'grid items-start gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : ''}>
                   {routingDecision}
                   <div className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/70 p-3">
                     <DrawerDecisionForm
@@ -159,7 +164,7 @@ export const ReviewDetailDrawer: React.FC<ReviewDetailDrawerProps> = ({
                       onNavigateFastTrack={onNavigateFastTrack}
                     />
                   </div>
-                </div>
+                </div>}
               </>}
             </ReportRoutingPanel>
         </div>}

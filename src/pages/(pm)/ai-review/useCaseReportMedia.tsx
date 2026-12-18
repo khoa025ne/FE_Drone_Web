@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useCallback } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { caseReportQuery, caseReportPhotoQuery } from '../../../api/services/caseReportQueries'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { caseReportPhotoQuery } from '../../../api/services/caseReportQueries'
 import { useBlobUrl } from '../../../hooks/useBlobUrl'
-import { type CaseReportEvidence } from '../../../api/services/caseReportService'
+import { caseReportService, type CaseReportEvidence } from '../../../api/services/caseReportService'
 import { useAuthStore } from '../../../store/authStore'
 import { RoleCode } from '../../../types/enums'
 import { Icon } from '../../../components/ui/Icon'
@@ -41,31 +41,56 @@ export function useReportMediaState(caseId: string, caseVersion = '') {
   const applyReportDecisions = useCallback((values: Record<string, ReportDecisionResult['decision'] | null>) => {
     setLinks(old => ({ ...old, [caseKey]: { version: caseVersion, values: { ...(old[caseKey]?.version === caseVersion ? old[caseKey].values : {}), ...values } } }))
   }, [caseKey, caseVersion])
-  const reportQuery = useQuery(caseReportQuery(epoch, caseId, caseVersion))
+  const [reportFilter, setReportFilter] = useState<{ scope: string; value: string }>()
+  const reportSearch = reportFilter?.scope === scope ? reportFilter.value : ''
+  const reportQuery = useInfiniteQuery({
+    queryKey: ['case-reports', epoch, caseId, caseVersion, 'pages', reportSearch] as const,
+    queryFn: ({ signal, pageParam }) => caseReportService.readPage(caseId, { search: reportSearch, cursor: pageParam, limit: 25 }, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page, _pages, _param, used) => page.nextCursor && !used.includes(page.nextCursor) ? page.nextCursor : undefined,
+    enabled: !!caseId,
+  })
   const [reportSelectionLocked, setReportSelectionLocked] = useState(false)
   const [brokenUrl, setBrokenUrl] = useState('')
   const [mapRequest, setMapRequest] = useState<{ scope: string; key: string; serial: number } | null>(null)
-  const reports = reportQuery.data ?? []
-  const evidence = reports.flatMap(report => [...report.originalEvidence, ...report.supplements.flatMap(s => s.evidence)].map(item => ({reportId: report.reportId, evidence: item})))
   const isCurrentCase = params.get('caseId') === caseId
   const urlReportId = isCurrentCase ? params.get('reportId') : null
   const urlEvidenceId = isCurrentCase ? params.get('evidenceId') : null
-  const activeReportId = reports.find(report => report.reportId === urlReportId)?.reportId ?? (isPM ? reports[0]?.reportId : '') ?? ''
-  const reportEvidence = activeReportId ? evidence.filter(item => item.reportId === activeReportId) : evidence
-  const selected = reportEvidence.find(item => item.evidence.evidenceId === urlEvidenceId)
-    ?? (activeReportId ? reportEvidence.find(item => evidenceGps(item.evidence).located) : undefined)
-    ?? reportEvidence[0] ?? null
+  const listed = reportQuery.data?.pages.flatMap(page => page.items) ?? []
+  const needsReportLookup = !!caseId && !!urlReportId && reportQuery.isSuccess && !listed.some(report => report.reportId.toLowerCase() === urlReportId.toLowerCase())
+  const resolved = useQuery({
+    queryKey: ['case-reports', epoch, caseId, caseVersion, 'selected', urlReportId] as const,
+    queryFn: ({ signal }) => caseReportService.readPage(caseId, { search: urlReportId!, limit: 25 }, signal),
+    enabled: needsReportLookup,
+  })
+  const exact = needsReportLookup && !resolved.isError
+    ? resolved.data?.items.find(report => report.reportId.toLowerCase() === urlReportId.toLowerCase())
+    : undefined
+  const reports = reportQuery.isError ? [] : Array.from(new Map((exact ? [exact, ...listed] : listed).map(report => [report.reportId.toLowerCase(), report])).values())
+  const evidence = reports.flatMap(report => [...report.originalEvidence, ...report.supplements.flatMap(s => s.evidence)].map(item => ({ reportId: report.reportId, evidence: item })))
+  const activeReportId = urlReportId
+    ? reports.find(report => report.reportId.toLowerCase() === urlReportId.toLowerCase())?.reportId ?? ''
+    : isPM ? reports[0]?.reportId ?? '' : ''
+  const reportEvidence = activeReportId ? evidence.filter(item => item.reportId === activeReportId) : urlReportId ? [] : evidence
+  const selected = urlEvidenceId
+    ? reportEvidence.find(item => item.evidence.evidenceId === urlEvidenceId) ?? null
+    : (activeReportId ? reportEvidence.find(item => evidenceGps(item.evidence).located) : undefined) ?? reportEvidence[0] ?? null
   const key = selected ? evidenceKey(selected.reportId, selected.evidence) : ''
   const photo = useQuery(caseReportPhotoQuery(epoch, caseId, selected?.reportId, selected?.evidence))
   const url = useBlobUrl(photo.data)
   const broken = !!url && url === brokenUrl
-  const reportsError = React.useMemo(() => reportQuery.error ? reportError(reportQuery.error) : '', [reportQuery.error])
+  const readError = reportQuery.error || (needsReportLookup ? resolved.error : null)
+  const reportsError = React.useMemo(() => readError ? reportError(readError) : '', [readError])
+  const missingReport = needsReportLookup && resolved.isSuccess && !exact
   const photoError = React.useMemo(() => photo.error ? reportError(photo.error) : '', [photo.error])
   const choose = (reportId: string, evidenceId?: string) => {
     if (!isCurrentCase || reportSelectionLocked && reportId !== activeReportId) return
     const next = new URLSearchParams(params)
     next.set('reportId', reportId)
-    if (reportId !== activeReportId) next.delete('decisionId')
+    if (reportId !== activeReportId) {
+      next.delete('decisionId')
+      next.delete('pointId')
+    }
     if (evidenceId) next.set('evidenceId', evidenceId)
     else next.delete('evidenceId')
     if (next.toString() !== params.toString()) setParams(next, { replace: true, state: navigation })
@@ -74,7 +99,11 @@ export function useReportMediaState(caseId: string, caseVersion = '') {
     const read = links[`${epoch}:${id}`]
     return read?.version === version ? read.values : undefined
   }, applyReportDecisions, mapRequest: mapRequest?.scope === scope && mapRequest.key === key ? mapRequest : null,
-    navigateToPhoto: () => { if (selected && evidenceGps(selected.evidence).located) setMapRequest(old => ({ scope, key, serial: (old?.serial || 0) + 1 })) }, reportsLoading: !!caseId && reportQuery.isPending, reportsError, selected,
+    navigateToPhoto: () => { if (selected && evidenceGps(selected.evidence).located) setMapRequest(old => ({ scope, key, serial: (old?.serial || 0) + 1 })) },
+    reportsLoading: !!caseId && (reportQuery.isPending || needsReportLookup && resolved.isPending), reportsError, selected, missingReport,
+    reportSearch, setReportSearch: (value: string) => setReportFilter({ scope, value: value.trim() }),
+    hasMoreReports: reportQuery.hasNextPage, loadingMoreReports: reportQuery.isFetchingNextPage,
+    loadMoreReports: () => { if (reportQuery.hasNextPage && !reportQuery.isFetching) void reportQuery.fetchNextPage() },
     url: broken ? '' : url ?? '', imageLoading: !!selected && !url && !photo.error,
     imageError: broken ? 'Không thể hiển thị ảnh máy chủ trả về. Vui lòng thử lại.' : photoError,
     activeReportId, reportSelectionLocked, setReportSelectionLocked,
@@ -86,7 +115,7 @@ export function useReportMediaState(caseId: string, caseVersion = '') {
     select: (reportId: string, item: CaseReportEvidence) => {
       if (evidence.some(entry => entry.reportId === reportId && entry.evidence.evidenceId === item.evidenceId)) choose(reportId, item.evidenceId)
     },
-    retry: () => { void reportQuery.refetch() },
+    retry: () => { void reportQuery.refetch(); if (needsReportLookup) void resolved.refetch() },
     retryImage: () => { void photo.refetch() },
     decodeError: () => { if (url) setBrokenUrl(url) },
   }
@@ -106,7 +135,7 @@ export function CaseReportImage({ caseId, alt, className, onLoad }: {
   const media = useCaseReportMedia()
   const url = media?.caseId === caseId ? media.url : ''
   if (url) return <img src={url} alt={alt} className={className} onLoad={onLoad} onError={media?.decodeError} />
-  const error = media?.reportsError || media?.imageError
+  const error = media?.reportsError || media?.imageError || (media?.missingReport ? 'Phản ánh trong liên kết không còn thuộc hồ sơ.' : '')
   const loading = !media || media.reportsLoading || media.imageLoading || media.caseId !== caseId
   const message = error || (loading ? 'Đang tải ảnh bằng chứng...' : 'Không có ảnh đính kèm')
   return <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 gap-1.5">

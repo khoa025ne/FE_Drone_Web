@@ -13,6 +13,7 @@ import { mapConcurrent } from '../../utils/mapConcurrent'
 // DTO Interfaces theo OpenAPI Candidate3 (docs/contracts/openapi.json)
 export interface InternalCaseDto {
   id: string // uuid
+  caseCode?: string | null
   projectId?: string | null
   status?: string | null
   version?: string | null
@@ -106,7 +107,7 @@ function mapBackendCaseToDomain(
   projectMap: Record<string, string>
 ): TriageCase {
   const id = item.id
-  const code = `#CAS-${id.slice(0, 8).toUpperCase()}`
+  const code = typeof item.caseCode === 'string' && item.caseCode ? item.caseCode : 'Hồ sơ'
   const projId = item.projectId || ''
   const projName = projId ? projectMap[projId] || 'Đã phân công — chưa có tên dự án' : ''
   const isAssigned = !!projId && item.status !== 'UNASSIGNED'

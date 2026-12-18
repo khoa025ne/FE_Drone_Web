@@ -36,6 +36,7 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
   const pendingCommand = (id: string) => isSupervisor ? triageService.pendingTriage(id) : isProjectManager ? caseScopeService.pending(id) : null
   const actorScope = `${auth.authEpoch}:${auth.user?.id}:${auth.user?.role}`
   const projectFilter = params.get('projectId') || (isSupervisor ? defaultProjectFilter : 'ALL'), statusFilter = params.get('status') || 'ALL', caseId = params.get('caseId') || ''
+  const legacyList = params.get('view') === 'catalog'
   const listPrefix = ['case-inbox', actorScope] as const
   const detailScope = `${actorScope}:${caseId}`
   const queryClient = useQueryClient()
@@ -65,7 +66,7 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
   const listKey = [...listPrefix, projectFilter, statusFilter, projectIds] as const
   const list = useQuery({
     queryKey: listKey,
-    enabled: !!catalogProjects,
+    enabled: !!catalogProjects && legacyList,
     queryFn: async ({ signal }) => {
       if (statusFilter !== 'ALL' && !CASE_STATUSES.includes(statusFilter)) throw new Error('Bộ lọc trạng thái không hợp lệ.')
       const projects = catalogProjects!
@@ -97,7 +98,7 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
       .finally(() => { if (!controller.signal.aborted) setTargetLoading(false) })
     return () => controller.abort()
   }, [triageOpen, detailScope, targetReload, isSupervisor])
-  const eligibleProjects = isProjectManager ? list.data?.projects.filter(p => p.id === snapshot?.value.project_id && snapshot.scope === detailScope) ?? [] : targetProjects?.scope === detailScope ? targetProjects.items : []
+  const eligibleProjects = isProjectManager ? catalogProjects?.filter(p => p.id === snapshot?.value.project_id && snapshot.scope === detailScope) ?? [] : targetProjects?.scope === detailScope ? targetProjects.items : []
   const running = useRef(false)
   const requestedTriage = useRef('')
   useEffect(()=>{
@@ -135,7 +136,7 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
   },[detailScope,detailReload])
   const selected = snapshot?.scope === detailScope ? snapshot.value : null
   const projects = catalog.data ?? []
-  const items = useCaseReporterInfo(auth.authEpoch, list.data?.items, list.dataUpdatedAt)
+  const items = useCaseReporterInfo(auth.authEpoch, legacyList ? list.data?.items : undefined, list.dataUpdatedAt)
   const cases = useMemo(() => {
     if (!items || !catalog.data) return []
     if (!isProjectManager) return items
@@ -146,7 +147,7 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
     }))
   }, [items, isProjectManager, catalog.data])
   const canTriage = !detailLoading && !detailError && (isSupervisor && selected?.case_status === 'UNASSIGNED' && !selected.project_id || isProjectManager && !!selected?.project_id && ['OPEN','AWAITING_EVIDENCE'].includes(selected.case_status || ''))
-  const openCase = (id: string, triage = false, clearReport = id !== caseId) => {
+  const openCase = (id: string, triage = false, clearReport = id !== caseId, target?: { reportId: string; pointId?: string; projectId?: string; isHistorical?: boolean }) => {
     requestedTriage.current = triage ? id : ''
     const next = new URLSearchParams(params)
     if (id) next.set('caseId', id)
@@ -155,6 +156,14 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
       next.delete('reportId')
       next.delete('decisionId')
       next.delete('evidenceId')
+      next.delete('pointId')
+      next.delete('historyPoint')
+    }
+    if (target) {
+      next.set('reportId', target.reportId)
+      if (target.pointId) next.set('pointId', target.pointId)
+      if (target.projectId) next.set('projectId', target.projectId)
+      if (target.isHistorical) next.set('historyPoint', '1')
     }
     if (next.toString() === params.toString()) return
     if (!id && location.state?.caseInboxOrigin) {
@@ -175,8 +184,10 @@ export function useCaseIntake(defaultProjectFilter = 'UNASSIGNED') {
   const retry = () => {
     if (catalog.isError) void catalog.refetch()
     void queryClient.invalidateQueries({ queryKey: listPrefix })
+    void queryClient.resetQueries({ queryKey: ['operational-case-inbox', auth.authEpoch] })
   }
   const patchReadback = (value: TriageCase) => {
+    void queryClient.resetQueries({ queryKey: ['operational-case-inbox', auth.authEpoch] })
     detailRead.current?.abort()
     setDetailLoading(false)
     setDetailError('')

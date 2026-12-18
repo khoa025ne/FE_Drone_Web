@@ -6,6 +6,13 @@ import { useAuthStore } from '../../../store/authStore'
 import { useCaseReportMedia, evidenceGps, reportError } from './useCaseReportMedia'
 import { useCaseNavigationState } from './CaseNavigationGuard'
 
+const publicStatuses = {
+  PROCESSING: 'Đang xử lý',
+  ACCEPTED: 'Đã tiếp nhận',
+  REJECTED: 'Bị từ chối',
+  REPAIRED: 'Đã sửa xong',
+}
+
 export function ReportEvidence({ reportId, evidence }: { caseId: string; reportId: string; evidence: CaseReportEvidence }) {
   const media = useCaseReportMedia()
   const selected = media?.selected?.reportId === reportId && media.selected.evidence.evidenceId === evidence.evidenceId
@@ -36,17 +43,20 @@ export function DrawerReportDetails({
   caseId,
   caseStatus,
   onSplit,
+  totalReports,
   embedded = false,
 }: {
   caseId: string
   caseStatus?: string
   onSplit?: (reportId: string) => Promise<void>
+  totalReports?: number
   embedded?: boolean
 }) {
   const epoch = useAuthStore(state => state.authEpoch)
   const role = useAuthStore(state => state.user?.role)
   const media = useCaseReportMedia()
   const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
   const loading = media?.reportsLoading || false
   const readError = media?.reportsError || ''
   const [recoveryReport, setRecoveryReport] = useState('')
@@ -57,7 +67,7 @@ export function DrawerReportDetails({
   const active = useRef({ caseId, epoch })
   active.current = { caseId, epoch }
   const reports = media?.caseId === caseId ? media.reports.filter(report => report.caseId === caseId) : []
-  useEffect(() => { setError(''); setSelectedReport(''); setSplitting(false) }, [caseId, epoch])
+  useEffect(() => { setError(''); setSearch(''); setSelectedReport(''); setSplitting(false) }, [caseId, epoch])
   useEffect(() => {
     try { setRecoveryReport(onSplit ? triageService.pendingD2(caseId, 'report-splits')?.body.reportIds?.[0] || '' : '') }
     catch (e) { setError((e as Error).message) }
@@ -91,19 +101,24 @@ export function DrawerReportDetails({
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-bold text-[var(--foreground)]">
-          Phản ánh trong hồ sơ{!loading && !readError && ` (${reports.length})`}
+          Phản ánh trong hồ sơ
         </h3>
         <button type="button" disabled={loading || splitting} onClick={() => media?.retry()} className="rg-btn text-xs">
           Tải lại phản ánh
         </button>
       </header>
+      <form className="flex gap-2" onSubmit={event => { event.preventDefault(); media?.setReportSearch(search) }}>
+        <input type="search" className="rg-input min-w-0 flex-1 text-xs" aria-label="Tìm theo mã hoặc UUID phản ánh"
+          placeholder="Mã hoặc UUID phản ánh" value={search} onChange={event => setSearch(event.target.value)} />
+        <button type="submit" className="rg-btn text-xs">Tìm</button>
+      </form>
       {loading && <p role="status" className="text-xs text-[var(--text-secondary)]">Đang tải chi tiết phản ánh...</p>}
-      {(error || readError) && <p role="alert" className="text-xs text-[var(--danger)]">{error || readError}</p>}
+      {(error || readError || media?.missingReport) && <p role="alert" className="text-xs text-[var(--danger)]">{error || readError || 'Phản ánh trong liên kết không còn thuộc hồ sơ.'}</p>}
       {!loading && !error && !readError && reports.length === 0 && (
         <p className="text-xs text-[var(--text-muted)]">
           {caseStatus === 'LINKED'
             ? 'Hồ sơ nguồn đã chuyển hết phản ánh. Hồ sơ này lưu lịch sử chuyển phản ánh.'
-            : 'Không có phản ánh trong hồ sơ.'}
+            : media?.reportSearch ? 'Không tìm thấy phản ánh phù hợp.' : 'Không có phản ánh trong hồ sơ.'}
         </p>
       )}
       {reports.map(report => {
@@ -111,6 +126,12 @@ export function DrawerReportDetails({
         return (
           <article key={report.reportId} data-report-id={report.reportId} className="min-w-0 break-words border-t border-[var(--border-subtle)] pt-3 space-y-2 text-xs">
             <p className="font-mono text-[var(--text-muted)] break-all">{drawerReportLabel(reports, report.reportId)}</p>
+            <p className="text-[var(--text-secondary)]">
+              {report.progress && `${publicStatuses[report.progress.publicStatus]} · `}
+              {report.progress && report.progress.total > 0
+                ? `${report.progress.completed}/${report.progress.total} đã hoàn thành`
+                : 'Chưa có tiến độ công bố'}
+            </p>
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               <div>
                 <p className="text-[var(--text-muted)]">Người phản ánh</p>
@@ -144,7 +165,7 @@ export function DrawerReportDetails({
                 </section>
               )
             })}
-            {role === 'PROJECT_MANAGER' && onSplit && reports.length > 1 && (
+            {role === 'PROJECT_MANAGER' && onSplit && (totalReports ?? reports.length) > 1 && (
               <button type="button" disabled={splitting} onClick={() => setSelectedReport(report.reportId)} className="rg-btn">
                 Tách phản ánh này
               </button>
@@ -152,6 +173,9 @@ export function DrawerReportDetails({
           </article>
         )
       })}
+      {media?.hasMoreReports && <button type="button" disabled={media.loadingMoreReports} className="rg-btn text-xs" onClick={media.loadMoreReports}>
+        {media.loadingMoreReports ? 'Đang tải…' : 'Tải thêm phản ánh'}
+      </button>}
       {recoveryReport && role === 'PROJECT_MANAGER' && (
         <div className="p-3 border border-[var(--warning-border)] rounded-lg bg-[var(--warning-subtle)] space-y-2 text-xs">
           <p>Lệnh tách {drawerReportLabel(reports, recoveryReport).toLowerCase()} đang chờ đối chiếu.</p>

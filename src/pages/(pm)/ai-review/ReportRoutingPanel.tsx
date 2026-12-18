@@ -2,7 +2,7 @@ import { drawerName, drawerReportLabel, formatCaseDate, formatRoutingMissingReas
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { useCaseNavigationState } from './CaseNavigationGuard'
-import { routingMapService, routingError, type RoutingCandidatesResult, type RoutingDecision, type RoutingDecisionAttestation } from '../../../api/services/routingMapService'
+import { routingMapService, routingError, type RoutingCandidate, type RoutingCandidatesResult, type RoutingDecision, type RoutingDecisionAttestation } from '../../../api/services/routingMapService'
 import { useAuthStore } from '../../../store/authStore'
 import type { TriageCase } from '../../../types/domain'
 import { RoleCode } from '../../../types/enums'
@@ -17,14 +17,15 @@ const OUTCOME_LABEL: Record<string, string> = { NEEDS_LOCATION_EVIDENCE: 'Cần 
 const STATE_LABEL: Record<string, string> = { EFFECTIVE: 'Đang hiệu lực', REVIEW_REQUIRED: 'Cần xét lại (nguồn đã đổi)', SUPERSEDED: 'Đã được thay thế' }
 type Cands = { key: string; loading?: boolean; error?: string; data?: RoutingCandidatesResult }
 
-export function ReportRoutingPanel({ caseId, caseVersion, caseStatus, routingDisposition, onCaseChanged, onNotify, children }: {
+export function ReportRoutingPanel({ caseId, caseVersion, caseStatus, routingDisposition, onCaseChanged, onNotify, showDecision = true, children }: {
   caseId: string
   caseVersion?: string | null
   caseStatus?: string
   routingDisposition?: TriageCase['routingDisposition']
   onCaseChanged?: () => void
   onNotify?: (message: string) => void
-  children: (map: React.ReactNode, decision: React.ReactNode) => React.ReactNode
+  showDecision?: boolean
+  children: (map: React.ReactNode, decision: React.ReactNode, candidates?: RoutingCandidate[]) => React.ReactNode
 }) {
   const epoch = useAuthStore(s => s.authEpoch), role = useAuthStore(s => s.user?.role)
   const isSup = role === RoleCode.SUPERVISOR
@@ -33,7 +34,8 @@ export function ReportRoutingPanel({ caseId, caseVersion, caseStatus, routingDis
   const selected = ready ? media!.selected : null
   const reports = ready ? media!.reports : []
   const gps = evidenceGps(selected?.evidence)
-  const target = selected ? { reportId: selected.reportId, evidenceId: selected.evidence.evidenceId } : reports.length === 1 ? { reportId: reports[0].reportId, evidenceId: null as string | null } : null
+  const targetReport = ready ? media.activeReportId : undefined
+  const target = selected ? { reportId: selected.reportId, evidenceId: selected.evidence.evidenceId } : targetReport ? { reportId: targetReport, evidenceId: null } : null
   const tKey = target ? `${epoch}:${caseId}:${caseVersion}:${target.reportId}:${target.evidenceId}` : ''
   const [cands, setCands] = useState<Cands>({ key: '' }), [reloadC, setReloadC] = useState(0)
   const mapBox = useRef<HTMLDivElement>(null)
@@ -66,7 +68,7 @@ export function ReportRoutingPanel({ caseId, caseVersion, caseStatus, routingDis
     {target && <p data-testid="routing-target" className="break-all text-[var(--foreground)]">Đang đối chiếu: {drawerReportLabel(reports, target.reportId)} · {gps.located ? 'Tọa độ ảnh: ' + gps.text : target.evidenceId ? 'Ảnh chưa có tọa độ' : 'Chưa có ảnh'}</p>}
     {cur.error && <p role="alert" className="text-[var(--danger)]">{cur.error} <button type="button" className="underline cursor-pointer" onClick={() => setReloadC(n => n + 1)}>Thử lại</button></p>}
   </section>
-  return children(map, isSup && <RoutingDecisionBlock key={JSON.stringify([epoch, caseId, caseVersion])} caseId={caseId} caseVersion={caseVersion || ''} caseStatus={caseStatus} routingDisposition={routingDisposition} target={target} evaluationVersion={cur.data?.evaluationVersion} onCaseChanged={onCaseChanged} onNotify={onNotify} />)
+  return children(map, isSup && showDecision && <RoutingDecisionBlock key={JSON.stringify([epoch, caseId, caseVersion])} caseId={caseId} caseVersion={caseVersion || ''} caseStatus={caseStatus} routingDisposition={routingDisposition} target={target} evaluationVersion={cur.data?.evaluationVersion} onCaseChanged={onCaseChanged} onNotify={onNotify} />, cur.data?.candidates)
 }
 
 function RoutingDecisionBlock({ caseId, caseVersion, caseStatus, routingDisposition, target, evaluationVersion, onCaseChanged, onNotify }: { caseId: string; caseVersion: string; caseStatus?: string; routingDisposition?: TriageCase['routingDisposition']; target: { reportId: string; evidenceId: string | null } | null; evaluationVersion?: string; onCaseChanged?: () => void; onNotify?: (message: string) => void }) {

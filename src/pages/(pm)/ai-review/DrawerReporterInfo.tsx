@@ -8,7 +8,7 @@ import type { TriageCase } from './types'
 export interface DrawerReporterInfoProps {
   sourceLabel?: string
   selectedCase: TriageCase
-  onOpenTriageProject: (c: TriageCase) => void
+  onOpenTriageProject?: (c: TriageCase) => void
   onSplitReport?: (reportId: string) => Promise<void>
   isSupervisor?: boolean
 }
@@ -58,7 +58,7 @@ export const DrawerReporterInfo: React.FC<DrawerReporterInfoProps> = ({
               : 'Chờ Giám sát điều phối gán vào dự án'}
           </span>
         </div>
-        {(isSupervisor && selectedCase.case_status === 'UNASSIGNED' && !selectedCase.project_id || !isSupervisor && !!selectedCase.project_id && ['OPEN','AWAITING_EVIDENCE'].includes(selectedCase.case_status || '')) && (
+        {onOpenTriageProject && (isSupervisor && selectedCase.case_status === 'UNASSIGNED' && !selectedCase.project_id || !isSupervisor && !!selectedCase.project_id && ['OPEN','AWAITING_EVIDENCE'].includes(selectedCase.case_status || '')) && (
           <ArcButton
             type="button"
             variant="primary"
@@ -78,6 +78,7 @@ export const DrawerReporterInfo: React.FC<DrawerReporterInfoProps> = ({
         embedded
         caseId={selectedCase.id}
         caseStatus={selectedCase.case_status}
+        totalReports={selectedCase.report_ids?.length}
         onSplit={onSplitReport}
       />
     </div>
