@@ -176,3 +176,136 @@ export function operationsProgressText(completed: number | null | undefined, tot
   if (completed == null || total == null) return 'Chưa có dữ liệu'
   return `${completed}/${total}`
 }
+
+export interface OperationsPriorityItem {
+  id: string
+  projectId: string
+  sourceKind: 'CREW_TASK' | 'CREW_RESULT' | 'REPAIR_PACKAGE' | 'DEADLINE_CLOCK' | string
+  kind?: string | null
+  state?: string | null
+  targetId: string
+  overdue?: boolean | null
+  dueAt?: string | null
+  code?: string | null
+}
+
+/**
+ * C04: Resolve priority item link strictly by BE sourceKind/kind/targetId.
+ * Unknown sourceKind falls back to null (never guesses a target).
+ */
+export function operationsPriorityTarget(item: OperationsPriorityItem, role: 'pm' | 'sup'): string | null {
+  if (!item?.projectId || !item?.targetId) return null
+  switch (item.sourceKind) {
+    case 'CREW_TASK':
+      return operationsSourceLink(`/${role}`, 'CREW_TASK', item.projectId, item.targetId) ?? null
+    case 'CREW_RESULT':
+      return `/${role}/field-tasks?${new URLSearchParams({ projectId: item.projectId, taskId: item.targetId, resultId: item.id })}`
+    case 'REPAIR_PACKAGE':
+      return operationsSourceLink(`/${role}`, 'REPAIR_PACKAGE', item.projectId, item.targetId) ?? null
+    case 'DEADLINE_CLOCK':
+      return `/${role}/notifications?${new URLSearchParams({ dutyProject: item.projectId, clockId: item.id })}#duty-clocks`
+    default:
+      return null
+  }
+}
+
+export async function readOperationsPriorities(
+  projectId: string | undefined,
+  cursor?: string,
+  limit = 25,
+  signal?: AbortSignal,
+): Promise<OperationsPage<OperationsPriorityItem>> {
+  const prefix = projectId ? `/projects/${encodeURIComponent(projectId)}` : '/projects'
+  const { data } = await apiClient.get<OperationsPage<OperationsPriorityItem>>(`${prefix}/operations/priorities`, {
+    params: { limit: Math.min(Math.max(1, limit), 100), cursor },
+    signal,
+  })
+  return readOperationsPage(data)
+}
+
+export interface MapBbox {
+  west: number
+  south: number
+  east: number
+  north: number
+}
+
+export function serializeMapBbox(bbox: MapBbox): string {
+  const { west, south, east, north } = bbox
+  if (
+    ![west, south, east, north].every(Number.isFinite) ||
+    west < -180 || east > 180 || south < -90 || north > 90 ||
+    east <= west || north <= south ||
+    east - west > 10 || north - south > 10
+  ) {
+    throw new Error('Khung bản đồ (bbox) phải hợp lệ WGS84 và tối đa 10 độ mỗi chiều.')
+  }
+  return `${west},${south},${east},${north}`
+}
+
+export interface PortfolioDefectPin {
+  defectId: string
+  projectId: string
+  defectCode?: string | null
+  severity?: string | null
+  status?: string | null
+  latitude: number
+  longitude: number
+}
+
+export interface PortfolioRouteGeometry {
+  routeId: string
+  projectId: string
+  geometryVersion: string
+  centerline: [number, number][]
+}
+
+/**
+ * GET /api/v1/projects/operations/defect-pins (BE clarification 4.2: bbox, projectIds max 100, limit 1..100, cursor; NO routeIds).
+ */
+export async function readPortfolioDefectPins(
+  bbox: MapBbox,
+  options: { projectIds?: readonly string[]; limit?: number; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<OperationsPage<PortfolioDefectPin>> {
+  const projectIds = [...new Set(options.projectIds ?? [])].slice(0, 100)
+  const limit = options.limit ?? 25
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit phải nằm trong khoảng 1..100.')
+  const { data } = await apiClient.get<OperationsPage<PortfolioDefectPin>>('/projects/operations/defect-pins', {
+    params: {
+      bbox: serializeMapBbox(bbox),
+      projectIds: projectIds.length ? projectIds : undefined,
+      limit,
+      cursor: options.cursor,
+    },
+    paramsSerializer: { indexes: null },
+    signal,
+  })
+  return readOperationsPage(data)
+}
+
+/**
+ * GET /api/v1/projects/operations/route-geometries (BE clarification 4.2: bbox, projectIds max 100, routeIds max 100, limit 1..100, cursor).
+ */
+export async function readPortfolioRouteGeometries(
+  bbox: MapBbox,
+  options: { projectIds?: readonly string[]; routeIds?: readonly string[]; limit?: number; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<OperationsPage<PortfolioRouteGeometry>> {
+  const projectIds = [...new Set(options.projectIds ?? [])].slice(0, 100)
+  const routeIds = [...new Set(options.routeIds ?? [])].slice(0, 100)
+  const limit = options.limit ?? 25
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit phải nằm trong khoảng 1..100.')
+  const { data } = await apiClient.get<OperationsPage<PortfolioRouteGeometry>>('/projects/operations/route-geometries', {
+    params: {
+      bbox: serializeMapBbox(bbox),
+      projectIds: projectIds.length ? projectIds : undefined,
+      routeIds: routeIds.length ? routeIds : undefined,
+      limit,
+      cursor: options.cursor,
+    },
+    paramsSerializer: { indexes: null },
+    signal,
+  })
+  return readOperationsPage(data)
+}

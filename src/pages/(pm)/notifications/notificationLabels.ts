@@ -1,4 +1,5 @@
 import type { NotificationScopeDto } from '../../../api/services/notificationService'
+import { operationsSourceLink } from '../../../utils/operationsSourceLink'
 
 type NotificationIdentity = Pick<NotificationScopeDto, 'eventCode' | 'senderKind'>
 const eventLabels: Record<string, string> = {
@@ -160,6 +161,9 @@ export function notificationClockLink(basePath: string, projectId: string, clock
 }
 
 export function notificationLink(scope: NotificationScopeDto | undefined, basePath: string) {
+  const taskId = scope?.taskProjectId === scope?.projectId ? scope?.taskId : undefined
+  const target = operationsSourceLink(basePath, scope?.sourceKind, scope?.projectId, scope?.sourceId, taskId)
+  if (target) return target
   if (scope?.sourceKind === 'FieldObservation' && scope.sourceId) {
     const params = new URLSearchParams({ tab: 'field-observations', observationId: scope.sourceId })
     if (scope.projectId) params.set('projectId', scope.projectId)

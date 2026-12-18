@@ -43,6 +43,15 @@ test('readProjectCatalog validates duplicate IDs, empty nextCursor, repeated cur
   assert.equal(res.items.length, 2)
   assert.equal(res.asOf, '2026-12-06T08:01:00Z')
 
+  const midnight = await loadCatalog(
+    async (_url, { params }) => params.cursor
+      ? { data: { items: [{ projectId: 'p2' }], asOf: '2026-12-16T17:00:00Z' } }
+      : { data: { items: [{ projectId: 'p1' }], nextCursor: 'c2', asOf: '2026-12-16T16:59:59Z' } },
+    () => auth,
+    new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  )
+  await assert.rejects(() => midnight.readProjectCatalog(), /Ngày hiệu lực dự án đã đổi/)
+
   // 2. Duplicate ID across pages throws
   const client2 = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const mod2 = await loadCatalog(

@@ -4,6 +4,7 @@ import { useAuthStore } from '../../../store/authStore'
 import { useToastStore } from '../../../store/toastStore'
 import { projectCatalogQuery, projectOverviewsQuery } from '../../../api/services/projectQueries'
 import { projectCatalogOptions } from '../../../api/services/projectCatalog'
+import { refreshOperationsDashboard } from '../../../api/services/operationsDashboardService'
 import {
   supDashboardService,
   dashboardErrorText,
@@ -150,6 +151,7 @@ export function useSupDashboardState() {
   }, [])
 
   const handleRefresh = useCallback(() => {
+    void refreshOperationsDashboard(queryClient, authEpoch, user?.id, user?.role)
     void queryClient.invalidateQueries({ queryKey: ['project-catalog', authEpoch, user?.id, user?.role] })
     void queryClient.invalidateQueries({ queryKey: ['project-overviews', authEpoch, user?.id, user?.role] })
     void queryClient.invalidateQueries({ queryKey: scopeKey })

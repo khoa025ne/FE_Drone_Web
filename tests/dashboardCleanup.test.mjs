@@ -9,10 +9,9 @@ test('PMDashboard removes mock AI card, raw spec codes, and wires exact caseId &
 
   // No mock AI / dev notes / raw spec codes
   assert.doesNotMatch(pmSrc, /AI mô phỏng|AI thực chưa có API tổng hợp|\(PM-11\)|hạng mục TCVN/)
-  assert.match(pmSrc, /Phản ánh chờ xử lý/)
+  assert.match(pmSrc, /<OperationsDashboard role="pm"/)
   assert.match(pmSrc, /Khiếm khuyết đang mở/)
   assert.match(pmSrc, /Nhiệm vụ đang xử lý/)
-  assert.match(pmSrc, /Hồ sơ chờ xem xét/)
   assert.match(pmSrc, /tab: 'field-observations'/)
   assert.doesNotMatch(pmSrc, /\/pm\/field-observations/)
   assert.match(pmSrc, /Công việc cần PM thẩm định/)
@@ -45,8 +44,7 @@ test('SupDashboard removes unavailable SLA & PCI placeholders, raw RPT-10/defect
   assert.doesNotMatch(supSrc, /Danh sách dự án \(GET \/projects\)|Tổng quan dự án \(GET \/projects\/overviews\)/)
   assert.match(hdrSrc, /Tổng quan Giám sát bảo hành/)
   assert.doesNotMatch(topSrc, /defect\.open\.v2|OPEN\/VERIFIED/)
-  assert.match(topSrc, /Hạng mục sửa chữa chờ phê duyệt/)
-  assert.match(topSrc, /Hồ sơ chờ nghiệm thu/)
+  assert.match(supSrc, /<OperationsDashboard role="sup"/)
   assert.match(topSrc, /Dự án đang bảo hành/)
   assert.match(topSrc, /Công việc quá hạn của Giám sát/)
   assert.match(supSrc, /data-testid="sup-action-queue"/)

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { type InfiniteData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
-import { notificationService, type NotificationDto } from '../api/services/notificationService'
+import { notificationService, type NotificationDto, type OperationsNotificationFilters } from '../api/services/notificationService'
 import { useAuthStore } from '../store/authStore'
 import { useToastStore } from '../store/toastStore'
 import { RoleCode } from '../types/enums'
@@ -81,6 +81,39 @@ export function useNotificationInbox() {
   }
   const refresh = () => refreshNotificationInbox(client, queryKey)
   return { queryKey, head, page, history, items, repeatedCursor, hasNextPage: !!next, loadMore, refresh }
+}
+
+export function useOperationsNotificationInbox(filters: OperationsNotificationFilters, active: boolean) {
+  const { queryKey, enabled } = useNotificationScope()
+  const client = useQueryClient()
+  const filterKey = [...queryKey, 'operations', filters] as const
+  const feed = useInfiniteQuery({
+    queryKey: filterKey,
+    enabled: active && enabled,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => notificationService.operationsPage(filters, pageParam, signal),
+    getNextPageParam: (last, _pages, _cursor, cursors) =>
+      last.nextCursor && !cursors.includes(last.nextCursor) ? last.nextCursor : undefined,
+    retry: false,
+  })
+  const denied = isAxiosError(feed.error) && [401, 403].includes(feed.error.response?.status ?? 0)
+  const data = active && enabled && !denied ? feed.data : undefined
+  const page = data?.pages[0]
+  const items = useMemo(() => {
+    const rows = new Map<string, NotificationDto>()
+    for (const entry of data?.pages ?? []) {
+      for (const item of entry.items) if (!rows.has(item.id)) rows.set(item.id, item)
+    }
+    return [...rows.values()]
+  }, [data])
+  const next = data?.pages.at(-1)?.nextCursor
+  const repeatedCursor = !!next && !!data?.pageParams.includes(next)
+  const hasNextPage = !!next && !repeatedCursor
+  const refresh = () => Promise.all([
+    refreshNotificationInbox(client, queryKey),
+    client.invalidateQueries({ queryKey: [...queryKey, 'operations'] }),
+  ])
+  return { queryKey, feed, page, items, repeatedCursor, hasNextPage, refresh }
 }
 
 export async function refreshNotificationInbox(client: ReturnType<typeof useQueryClient>, queryKey: ReturnType<typeof useNotificationScope>['queryKey']) {

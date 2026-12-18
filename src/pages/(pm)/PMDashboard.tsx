@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
   Bug,
@@ -13,10 +13,11 @@ import {
   Package,
   PlaneTakeoff,
   PlusCircle,
-  Users,
   Wrench,
 } from 'lucide-react'
 import { Button as ArcButton } from '@/components/arc/button/button'
+import { OperationsDashboard } from '../../components/ui/OperationsDashboard'
+import { refreshOperationsDashboard } from '../../api/services/operationsDashboardService'
 import { StatusBadge } from '../../components/ui/StatusBadge'
 import { PageHeader } from '../../components/ui/PageHeader'
 import {
@@ -36,6 +37,7 @@ import { OperationalClocksWidget } from './dashboard/OperationalClocksWidget'
 
 export const PMDashboard: React.FC = () => {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const user = useAuthStore((s) => s.user)
   const authEpoch = useAuthStore((s) => s.authEpoch)
   const [expandedInbox, setExpandedInbox] = useState(false)
@@ -50,12 +52,6 @@ export const PMDashboard: React.FC = () => {
   })
   const sourceProjects = catalogQuery.data
   const hasCatalog = !!sourceProjects
-
-  const surveysQuery = useQuery<number>({
-    queryKey: [...scopeKey, 'surveys'],
-    enabled: enabled && hasCatalog,
-    queryFn: ({ signal }) => dashboardService.getPMSurveysCount(sourceProjects!, authEpoch, signal),
-  })
 
   const citizenCasesQuery = useQuery<TriageCase[]>({
     queryKey: [...scopeKey, 'citizen-cases'],
@@ -93,7 +89,6 @@ export const PMDashboard: React.FC = () => {
 
   const isFetchingAny =
     catalogQuery.isFetching ||
-    surveysQuery.isFetching ||
     overviewsQuery.isFetching ||
     workQueueQuery.isFetching ||
     citizenCasesQuery.isFetching ||
@@ -105,10 +100,10 @@ export const PMDashboard: React.FC = () => {
     citizenCasesQuery.isLoading
 
   const refetchAll = () => {
+    void refreshOperationsDashboard(queryClient, authEpoch, user?.id, user?.role)
     void catalogQuery.refetch()
     void citizenCasesQuery.refetch()
     if (hasCatalog) {
-      void surveysQuery.refetch()
       void overviewsQuery.refetch()
       void workQueueQuery.refetch()
       void repairBatchesQuery.refetch()
@@ -152,23 +147,7 @@ export const PMDashboard: React.FC = () => {
     return <StatusBadge status={status} />
   }
 
-  if (isInitialLoading) {
-    return <SkeletonLayout variant="dashboard" />
-  }
-
-  if (catalogQuery.isError && citizenCasesQuery.isError && !sourceProjects && !citizenCasesQuery.data) {
-    return (
-      <ErrorState
-        title="Không thể tải dữ liệu Dashboard"
-        message="Đã xảy ra lỗi khi kết nối tới máy chủ. Vui lòng thử lại."
-        onRetry={refetchAll}
-        retryLabel="Tải lại dữ liệu"
-      />
-    )
-  }
-
   const catalogErrorMsg = catalogQuery.isError ? 'Vui lòng thử lại.' : undefined
-  const surveysCount = surveysQuery.data ?? 0
   const overviewsMap = overviewsQuery.data ?? {}
   const overviewList = projectIds.map((pid) => overviewsMap[pid]).filter(Boolean)
   const openDefectsCount =
@@ -193,7 +172,6 @@ export const PMDashboard: React.FC = () => {
       : null
 
   const errors = {
-    surveys: catalogErrorMsg ?? (surveysQuery.isError ? 'Vui lòng thử lại.' : undefined),
     defects: catalogErrorMsg ?? (overviewsQuery.isError ? 'Vui lòng thử lại.' : undefined),
     workQueue: catalogErrorMsg ?? (workQueueQuery.isError ? 'Vui lòng thử lại.' : undefined),
     citizenCases: citizenCasesQuery.isError ? 'Vui lòng thử lại.' : undefined,
@@ -206,8 +184,7 @@ export const PMDashboard: React.FC = () => {
       void catalogQuery.refetch()
       return
     }
-    if (section === 'surveys') void surveysQuery.refetch()
-    else if (section === 'defects') void overviewsQuery.refetch()
+    if (section === 'defects') void overviewsQuery.refetch()
     else if (section === 'workQueue') void workQueueQuery.refetch()
     else if (section === 'citizenCases') void citizenCasesQuery.refetch()
     else if (section === 'repairBatches') void repairBatchesQuery.refetch()
@@ -223,31 +200,6 @@ export const PMDashboard: React.FC = () => {
     tone: string
     onClick?: () => void
   }> = [
-    {
-      label: 'Phản ánh chờ xử lý',
-      value: errors.citizenCases || citizenCasesQuery.isLoading ? null : citizenCases.length,
-      loading: citizenCasesQuery.isLoading,
-      sub: errors.citizenCases ? (
-        <button
-          type="button"
-          className="underline text-rose-500 cursor-pointer"
-          onClick={(e) => {
-            e.stopPropagation()
-            retrySection('citizenCases')
-          }}
-        >
-          Không tải được · Thử lại
-        </button>
-      ) : (
-        <span className="flex items-center gap-1 text-[var(--rg-text-secondary)]">
-          <Users className="w-3.5 h-3.5 shrink-0" />
-          <span>Đã gán dự án · Chờ kết luận</span>
-        </span>
-      ),
-      icon: <Inbox className="w-5 h-5" />,
-      tone: 'bg-[var(--rg-surface-subtle)] border-[var(--rg-border)] text-[var(--rg-text-secondary)]',
-      onClick: () => navigate('/pm/ai-inbox'),
-    },
     {
       label: 'Khiếm khuyết đang mở',
       value:
@@ -303,34 +255,6 @@ export const PMDashboard: React.FC = () => {
       tone: 'bg-[var(--rg-surface-subtle)] border-[var(--rg-border)] text-[var(--rg-text-secondary)]',
       onClick: () => navigate('/pm/field-tasks'),
     },
-    {
-      label: 'Hồ sơ chờ xem xét',
-      value:
-        errors.workQueue || (hasCatalog && workQueueQuery.isLoading) || catalogQuery.isLoading
-          ? null
-          : pendingReviewCount,
-      loading: catalogQuery.isLoading || (hasCatalog && workQueueQuery.isLoading),
-      sub: errors.workQueue || workQueue?.errors.repairs || workQueue?.errors.observations ? (
-        <button
-          type="button"
-          className="underline text-rose-500 cursor-pointer"
-          onClick={(e) => {
-            e.stopPropagation()
-            retrySection('workQueue')
-          }}
-        >
-          Không tải được · Thử lại
-        </button>
-      ) : (
-        <span className="flex items-center gap-1 text-[var(--accent-ink)]">
-          <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
-          <span>Đo đạc · Sửa chữa · Lỗi phát sinh</span>
-        </span>
-      ),
-      icon: <ClipboardCheck className="w-5 h-5" />,
-      tone: 'bg-[var(--accent-subtle)] border-[var(--accent-border)] text-[var(--accent-ink)]',
-      onClick: () => document.getElementById('pm-action-queue')?.scrollIntoView({ behavior: 'smooth' }),
-    },
   ]
 
   return (
@@ -355,8 +279,12 @@ export const PMDashboard: React.FC = () => {
         }
       />
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <OperationsDashboard role="pm" />
+      {catalogQuery.isError && citizenCasesQuery.isError && !sourceProjects && !citizenCasesQuery.data && (
+        <ErrorState message="Một số nguồn dữ liệu tổng quan chưa phản hồi." onRetry={refetchAll} />
+      )}
+      {isInitialLoading && <SkeletonLayout variant="dashboard" />}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {kpis.map((kpi, idx) => (
           <StaggerReveal key={kpi.label} index={idx}>
             <div
@@ -574,7 +502,6 @@ export const PMDashboard: React.FC = () => {
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs text-[var(--rg-text-muted)]">
-              <span>Đợt bay khảo sát: <strong className="text-[var(--rg-text)]">{errors.surveys ? '—' : surveysCount}</strong></span>
               <ArcButton variant="ghost" size="sm" onClick={() => navigate('/pm/surveys')}>
                 <span>Mở Đợt bay</span>
                 <ArrowRight className="w-3.5 h-3.5" />

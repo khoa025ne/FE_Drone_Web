@@ -16,6 +16,11 @@ export interface NotificationMetadataDto {
 export interface NotificationDto {id:string;message?:string|null;resourceId?:string|null;read:boolean;occurredAt:string;version?:string|null;priority?:string|null;priorityPolicy?:string|null;priorityReasonCode?:string|null;priorityEvaluatedAt?:string|null;metadata?:NotificationMetadataDto|null}
 export interface NotificationScopeDto {title?:string|null;senderKind?:string|null;deadlines?:Array<{clockId?:string|null;dueAt?:string|null;completedAt?:string|null}>|null;notificationId:string;projectId?:string|null;occurrenceId?:string|null;classification?:string|null;sourceKind?:string|null;sourceId:string;eventType?:string|null;resolverVersion?:string|null}
 export interface NotificationScopeDto {eventCode?: string | null; taskId?: string | null; taskProjectId?: string | null; datasetId?: string | null; assessmentId?: string | null}
+export interface OperationsNotificationFilters {
+  projectId?: string
+  read?: boolean
+  search?: string
+}
 const busy=new Set<string>()
 function actorScope(){const s=useAuthStore.getState();if(!s.user||![RoleCode.PROJECT_MANAGER,RoleCode.SUPERVISOR].includes(s.user.role))throw new Error('Chưa có phiên PM/Giám sát để đọc thông báo.');return `${s.authEpoch}:${s.user.id}:${s.user.role}`}
 function active(scope:string,signal?:AbortSignal){if(signal?.aborted||scope!==actorScope())throw new Error('Phiên đọc thông báo đã thay đổi.')}
@@ -23,25 +28,23 @@ function validate(n:NotificationDto){if(!n?.id||typeof n.read!=='boolean'||!n.oc
 function etag(v:string){const t=v.startsWith('"')?v:`"${v}"`;if(!/^"[A-Za-z0-9+/]{11}="$/.test(t))throw new Error('ETag thông báo không hợp lệ.');return t}
 export const notificationService={
  async page(cursor?:string,signal?:AbortSignal) {
-  const scope=actorScope()
-  const {data,headers}=await apiClient.get('/notifications',{params:{limit:30,cursor},signal})
-  active(scope,signal)
-  if(!Array.isArray(data?.items)||data.nextCursor!=null&&(typeof data.nextCursor!=='string'||!data.nextCursor))throw new Error('Danh sách thông báo sai contract.')
-  const items=(data.items as NotificationDto[]).map(validate)
-  if(new Set(items.map(item=>item.id)).size!==items.length)throw new Error('Thông báo bị trùng trong trang.')
-  const serverTime=Number.isFinite(Date.parse(data.asOf))?data.asOf:
-   typeof headers.date==='string'&&Number.isFinite(Date.parse(headers.date))?new Date(headers.date).toISOString():undefined
-  return {items,nextCursor:data.nextCursor as string|null|undefined,serverTime}
+  return readNotificationPage('/notifications', { limit: 30, cursor }, signal)
  },
- async markAllRead(through?:string):Promise<number>{
-  const scope=actorScope(),key='rg_notification_batch_'+useAuthStore.getState().user!.id
+ async operationsPage(filters: OperationsNotificationFilters, cursor?: string, signal?: AbortSignal) {
+  const search = filters.search?.trim()
+  return readNotificationPage('/notifications/operations', {
+   projectId: filters.projectId, read: filters.read, search: search || undefined, limit: 30, cursor,
+  }, signal)
+ },
+ async markAllRead(through?:string, projectId?:string):Promise<number>{
+  const scope=actorScope(),key='rg_notification_batch_'+useAuthStore.getState().user!.id+(projectId?('_'+projectId):'')
   if(busy.has(key))throw new Error('Đang cập nhật thông báo.')
   busy.add(key)
   try {
    type BatchReceipt={updated:number;hasMore:boolean;through:string;snapshotVersion:string}
-   type Batch={key:string;body:{through:string;limit:number;snapshotVersion:string|null};total:number;receipt?:BatchReceipt}
+   type Batch={key:string;body:{through:string;limit:number;snapshotVersion:string|null;projectId?:string};total:number;receipt?:BatchReceipt}
    const saved=sessionStorage.getItem(key)
-   let command:Batch=saved?JSON.parse(saved):{key:crypto.randomUUID(),body:{through:through??new Date().toISOString(),limit:100,snapshotVersion:null},total:0}
+   let command:Batch=saved?JSON.parse(saved):{key:crypto.randomUUID(),body:{through:through??new Date().toISOString(),limit:100,snapshotVersion:null,...(projectId?{projectId}:{})},total:0}
    for(let i=0;i<200;i++){
     sessionStorage.setItem(key,JSON.stringify(command))
     if(!command.receipt){
@@ -110,6 +113,20 @@ export const notificationService={
    const current=await this.detail(id);active(scope);if(!c.receipt||c.receipt.id!==id||c.receipt.read!==true||!current.read)throw new Error('Chưa GET xác nhận thông báo đã đọc; giữ yêu cầu để đối chiếu.');sessionStorage.removeItem(journal);return current
   }finally{busy.delete(journal)}
  }
+}
+
+async function readNotificationPage(path: string, params: Record<string, string | number | boolean | undefined>, signal?: AbortSignal) {
+  const scope = actorScope()
+  const { data, headers } = await apiClient.get(path, { params, signal })
+  active(scope, signal)
+  if (!Array.isArray(data?.items) || data.nextCursor != null && (typeof data.nextCursor !== 'string' || !data.nextCursor)) {
+    throw new Error('Danh sách thông báo sai contract.')
+  }
+  const items = (data.items as NotificationDto[]).map(validate)
+  if (new Set(items.map(item => item.id)).size !== items.length) throw new Error('Thông báo bị trùng trong trang.')
+  const serverTime = Number.isFinite(Date.parse(data.asOf)) ? data.asOf :
+    typeof headers.date === 'string' && Number.isFinite(Date.parse(headers.date)) ? new Date(headers.date).toISOString() : undefined
+  return { items, nextCursor: data.nextCursor as string | null | undefined, serverTime }
 }
 
 export function notificationError(error: unknown) {

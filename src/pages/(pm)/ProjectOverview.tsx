@@ -18,6 +18,8 @@ import { ProjectRenewScopeCard } from './project-overview/ProjectRenewScopeCard'
 import { ProjectConstructionCard } from './project-overview/ProjectConstructionCard'
 import { ProjectLocalityCard } from './project-overview/ProjectLocalityCard'
 import { ProjectWarrantyCard } from './project-overview/ProjectWarrantyCard'
+import { ProjectOperationalMap } from './project-overview/ProjectOperationalMap'
+import { operationsSummaryQuery } from '../../api/services/operationsDashboardService'
 
 export type { Segment, ProjectMember }
 
@@ -42,6 +44,9 @@ export const ProjectOverview: React.FC = () => {
     enabled: !!user && !!projectId,
   })
   const project = detail.data
+  const summaryOptions = operationsSummaryQuery(authEpoch, user?.id, user?.role, { projectIds: projectId ? [projectId] : [] })
+  const operations = useQuery({ ...summaryOptions, enabled: summaryOptions.enabled && !!project })
+  const operationsProject = operations.data?.projects.find(item => item?.projectId === projectId)
   const facts = project?.server_facts
   const submission = {
     data: facts?.submission ?? null,
@@ -196,13 +201,20 @@ export const ProjectOverview: React.FC = () => {
         branchesCount={alignmentDetail.branchesCount}
       />
 
+      {operations.isPending && <p role="status" className="text-sm text-[var(--rg-text-muted)]">Đang tải tuyến và bảo hành theo phạm vi…</p>}
+      {operations.isError && <PartialFailureBanner title="Chưa tải được tổng quan vận hành"
+        message="Tuyến và bảo hành theo phạm vi đang chờ đọc lại." onRetry={() => { void operations.refetch() }} />}
+      {operationsProject && <ProjectOperationalMap key={submissionScope} projectId={projectId} mapRoutes={operationsProject.mapRoutes}
+        basePath={basePath} epoch={authEpoch} actorId={user?.id} />}
+
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-2">
         <div className="min-w-0 space-y-3">
           {(user?.role === RoleCode.SUPERVISOR || user?.role === RoleCode.PROJECT_MANAGER) && (
             <ProjectConstructionCard key={`${authEpoch}:${user.id}:${project.id}`} projectId={project.id} actorId={user.id} isSupervisor={isSupervisor} actorNames={actorNames} />
           )}
           <aside aria-label="Tài liệu, bàn giao và bảo hành" className="min-w-0">
-            <ProjectWarrantyCard key={`sources:${authEpoch}:${projectId}`} projectId={projectId} onOpenCoverage={()=>navigate(`${basePath}/fast-track?projectId=${encodeURIComponent(projectId)}`)}/>
+            <ProjectWarrantyCard key={`sources:${authEpoch}:${projectId}`} projectId={projectId} operationalWarranties={operationsProject?.warranties}
+              onOpenCoverage={()=>navigate(`${basePath}/fast-track?projectId=${encodeURIComponent(projectId)}`)}/>
           </aside>
         </div>
         <div className="min-w-0 space-y-3">

@@ -1,11 +1,12 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CheckSquare, ClipboardCheck, AlarmClock } from 'lucide-react'
+import { AlarmClock } from 'lucide-react'
 
 import type { SupDashboardData } from '../../api/services/supDashboardService'
 import { readRepairItemCounts } from './risk-analytics/reportOverviewMetrics'
 import { useSupDashboardState } from './dashboard/useSupDashboardState'
 import { DashboardHeader } from './dashboard/DashboardHeader'
+import { OperationsDashboard } from '../../components/ui/OperationsDashboard'
 import { DashboardTopMetrics } from './dashboard/DashboardTopMetrics'
 import { DashboardRightCards } from './dashboard/DashboardRightCards'
 import { Button as ArcButton } from '@/components/arc/button/button'
@@ -38,12 +39,6 @@ export const SupDashboard: React.FC = () => {
     ? scopedProjects.filter((p) => p.status === 'ACTIVE').length
     : null
 
-  const scopedApprovals = workQueue && !workQueue.errors.repairs
-    ? workQueue.pendingNormalApprovals.filter((it) => scopedIds.has(it.projectId))
-    : null
-  const scopedAcceptances = workQueue && !workQueue.errors.repairs
-    ? workQueue.pendingNormalAcceptances.filter((it) => scopedIds.has(it.projectId))
-    : null
   const scopedOverdueClocks = workQueue && !workQueue.errors.clocks
     ? workQueue.overdueSupClocks.filter((c) => scopedIds.has(c.projectId))
     : null
@@ -103,19 +98,11 @@ export const SupDashboard: React.FC = () => {
     dashboardData?.errors.overviews && `Tổng quan dự án: ${dashboardData.errors.overviews}`,
     dashboardData?.errors.summaries && `Báo cáo tổng hợp: ${dashboardData.errors.summaries}`,
     dashboardData?.errors.timeline && `Hoạt động gần đây: ${dashboardData.errors.timeline}`,
-    workQueueError && `Hồ sơ chờ Giám sát xử lý: ${workQueueError}`,
-    workQueue?.errors.repairs,
+    workQueueError && `Công việc quá hạn: ${workQueueError}`,
     workQueue?.errors.clocks,
   ].filter(Boolean) as string[]
 
-  if (isLoading && !dashboardData) {
-    return <SkeletonLayout variant="dashboard" />
-  }
-
   const projectQuery = selectedProject === 'ALL' ? '' : `?projectId=${encodeURIComponent(selectedProject)}`
-  const totalActionItems =
-    (scopedApprovals?.length ?? 0) + (scopedAcceptances?.length ?? 0) + (scopedOverdueClocks?.length ?? 0)
-
   return (
     <div className="space-y-6 pb-12 text-[var(--rg-text)]">
       {isRefreshing && (
@@ -152,116 +139,38 @@ export const SupDashboard: React.FC = () => {
       />
 
       <div className="space-y-5">
+        <OperationsDashboard role="sup" projectId={selectedProject === 'ALL' ? undefined : selectedProject} />
+        {isLoading && !dashboardData && <SkeletonLayout variant="dashboard" />}
         <DashboardTopMetrics
-          pendingNormalApprovals={scopedApprovals ? scopedApprovals.length : null}
-          pendingNormalAcceptances={scopedAcceptances ? scopedAcceptances.length : null}
           totalActiveProjects={totalActiveProjects}
           overdueSupClocks={scopedOverdueClocks ? scopedOverdueClocks.length : null}
           isLoading={isLoading}
           workQueueLoading={workQueueLoading}
-          onNavigateProposals={() => navigate(`/sup/proposals${projectQuery}`)}
-          onNavigateAcceptance={() => navigate(`/sup/acceptance${projectQuery}`)}
           onNavigateProjects={() => navigate('/sup/projects')}
           onScrollToActionQueue={() => document.getElementById('sup-action-queue')?.scrollIntoView({ behavior: 'smooth' })}
         />
 
-        {/* Ưu tiên hàng đầu: Hồ sơ cần Giám sát xử lý */}
+        {/* Đồng hồ quá hạn theo phạm vi hiện tại */}
         <section id="sup-action-queue" data-testid="sup-action-queue" className="rg-holo-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rg-border)] pb-3">
             <div>
               <h2 className="font-display font-bold text-sm text-[var(--rg-text)]">
-                Hồ sơ cần Giám sát xử lý
+                Nghĩa vụ quá hạn
               </h2>
-              <p className="text-xs text-[var(--rg-text-muted)]">
-                Phê duyệt hạng mục Normal, xác nhận nghiệm thu Normal và nghĩa vụ quá hạn thuộc trách nhiệm Giám sát
-              </p>
             </div>
-            {!workQueueLoading && (
-              <span className="px-2.5 py-1 text-xs font-mono font-bold rounded-lg bg-[var(--rg-surface-subtle)] border border-[var(--rg-border)] text-[var(--rg-text)]">
-                {totalActionItems} việc
-              </span>
-            )}
           </div>
 
           {workQueueLoading ? (
-            <div className="space-y-2.5" aria-label="Đang tải hồ sơ chờ Giám sát">
+            <div className="space-y-2.5" aria-label="Đang tải đồng hồ quá hạn">
               <div className="h-12 rounded-xl bg-[var(--surface-sunken)] animate-pulse" />
               <div className="h-12 rounded-xl bg-[var(--surface-sunken)] animate-pulse" />
             </div>
-          ) : totalActionItems === 0 ? (
-            <EmptyState
-              embedded
-              title="Không có hồ sơ tồn đọng cần Giám sát xử lý"
-              description="Các đề xuất Normal chờ phê duyệt, hồ sơ Normal chờ nghiệm thu và nghĩa vụ quá hạn đều đã hoàn tất."
-            />
+          ) : scopedOverdueClocks === null && (workQueueError || workQueue?.errors.clocks) ? (
+            <ErrorState message="Không tải được công việc quá hạn." onRetry={handleRefresh} />
+          ) : !scopedOverdueClocks?.length ? (
+            <EmptyState embedded title="Không có công việc quá hạn" />
           ) : (
-            <div className="space-y-2.5 text-xs">
-              {(scopedApprovals ?? []).slice(0, 5).map((item) => (
-                <div
-                  key={`approve-${item.itemId}`}
-                  className="p-3 rounded-xl bg-[var(--rg-surface-subtle)] border border-[var(--rg-border)] flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <CheckSquare className="w-4 h-4 text-[#f97316] shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[var(--rg-text)]">
-                        Phê duyệt hạng mục sửa chữa thông thường
-                      </div>
-                      <div className="text-[11px] text-[var(--rg-text-muted)] truncate">
-                        {item.projectName} · <span className="font-mono">{item.projectCode}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <ArcButton
-                    variant="primary"
-                    size="sm"
-                    onClick={() =>
-                      navigate(
-                        `/sup/proposals?${new URLSearchParams({
-                          projectId: item.projectId,
-                          repairPackageId: item.packageId,
-                        }).toString()}`,
-                      )
-                    }
-                  >
-                    Phê duyệt
-                  </ArcButton>
-                </div>
-              ))}
-
-              {(scopedAcceptances ?? []).slice(0, 5).map((item) => (
-                <div
-                  key={`accept-${item.itemId}`}
-                  className="p-3 rounded-xl bg-[var(--rg-surface-subtle)] border border-[var(--rg-border)] flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ClipboardCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[var(--rg-text)]">
-                        Xác nhận nghiệm thu cuối (Normal)
-                      </div>
-                      <div className="text-[11px] text-[var(--rg-text-muted)] truncate">
-                        {item.projectName} · <span className="font-mono">{item.projectCode}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <ArcButton
-                    variant="secondary"
-                    size="sm"
-                    onClick={() =>
-                      navigate(
-                        `/sup/acceptance/${encodeURIComponent(item.packageId)}?${new URLSearchParams({
-                          projectId: item.projectId,
-                          itemId: item.itemId,
-                        }).toString()}`,
-                      )
-                    }
-                  >
-                    Nghiệm thu
-                  </ArcButton>
-                </div>
-              ))}
-
+            <div className="space-y-2.5">
               {(scopedOverdueClocks ?? []).slice(0, 5).map((clock) => (
                 <div
                   key={`clock-${clock.id}`}

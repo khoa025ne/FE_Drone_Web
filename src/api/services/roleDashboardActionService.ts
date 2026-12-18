@@ -57,15 +57,6 @@ export interface PmWorkQueueData {
   }
 }
 
-export interface SupActionItem {
-  itemId: string
-  packageId: string
-  projectId: string
-  projectCode: string
-  projectName: string
-  state: string
-}
-
 export interface SupOverdueClockItem {
   id: string
   projectId: string
@@ -77,8 +68,6 @@ export interface SupOverdueClockItem {
 }
 
 export interface SupWorkQueueData {
-  pendingNormalApprovals: SupActionItem[]
-  pendingNormalAcceptances: SupActionItem[]
   overdueSupClocks: SupOverdueClockItem[]
   errors: {
     repairs?: string
@@ -291,63 +280,12 @@ export const roleDashboardActionService = {
   async loadSupWorkQueue(projects: DashboardProjectRef[], signal?: AbortSignal): Promise<SupWorkQueueData> {
     if (!projects.length) {
       return {
-        pendingNormalApprovals: [],
-        pendingNormalAcceptances: [],
         overdueSupClocks: [],
         errors: {},
       }
     }
 
     const errors: SupWorkQueueData['errors'] = {}
-    const pendingNormalApprovals: SupActionItem[] = []
-    const pendingNormalAcceptances: SupActionItem[] = []
-    const seenItemIds = new Set<string>()
-
-    try {
-      await mapConcurrent(
-        projects,
-        4,
-        async (proj) => {
-          const packages = await repairWorkflowService.packages(proj.id, signal)
-          await mapConcurrent(
-            packages,
-            4,
-            async (pkg) => {
-              const items = await repairWorkflowService.items(proj.id, pkg.id, signal)
-              for (const item of items) {
-                if (seenItemIds.has(item.id)) continue
-                seenItemIds.add(item.id)
-                if (isSupPendingNormalApproval(item)) {
-                  pendingNormalApprovals.push({
-                    itemId: item.id,
-                    packageId: pkg.id,
-                    projectId: proj.id,
-                    projectCode: proj.code,
-                    projectName: proj.name,
-                    state: item.state,
-                  })
-                } else if (isSupPendingNormalAcceptance(item)) {
-                  pendingNormalAcceptances.push({
-                    itemId: item.id,
-                    packageId: pkg.id,
-                    projectId: proj.id,
-                    projectCode: proj.code,
-                    projectName: proj.name,
-                    state: item.state,
-                  })
-                }
-              }
-            },
-            signal,
-          )
-        },
-        signal,
-      )
-    } catch (e) {
-      if (signal?.aborted) throw e
-      errors.repairs = 'Không tải được danh sách hồ sơ Normal chờ Giám sát xử lý.'
-    }
-
     const overdueSupClocks: SupOverdueClockItem[] = []
     const seenClockIds = new Set<string>()
     try {
@@ -389,8 +327,6 @@ export const roleDashboardActionService = {
     }
 
     return {
-      pendingNormalApprovals,
-      pendingNormalAcceptances,
       overdueSupClocks,
       errors,
     }

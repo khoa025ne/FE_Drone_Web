@@ -18,7 +18,7 @@ import { RgCheckbox, RgSearchField, RgSelect } from '../../components/ui/FormCon
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { ActionButton } from '@/components/arc/action-button/action-button'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { applyNotificationRead, useNotificationInbox } from '../../hooks/useNotificationInbox'
+import { applyNotificationRead, useOperationsNotificationInbox } from '../../hooks/useNotificationInbox'
 import { fieldTaskReadService } from '../../api/services/fieldTaskReadService'
 import { repairWorkflowService } from '../../api/services/repairWorkflowService'
 import { PanelButton } from '../../components/ui/PanelKit'
@@ -36,7 +36,7 @@ function lookupNote(error: unknown, subject: string) {
 }
 
 /**
- * Trung tâm thông báo (SUP-09 / PM-12): GET /notifications (+ /{id}, /{id}/scope), POST /notifications/{id}/read, POST /notifications/read-batch.
+ * Hộp thư đọc theo bộ lọc PM12. Chi tiết, phạm vi và đánh dấu đọc dùng tài nguyên của từng thông báo.
  * Chỉ dùng trường BE trả; mức ưu tiên do máy chủ tính; người gửi/hạn lấy từ scope khi mở chi tiết.
  */
 export const NotificationsHandoffHub: React.FC = () => {
@@ -56,9 +56,7 @@ const NotificationInbox: React.FC = () => {
     return mounted.current && latest.current === sessionScope &&
       state.authEpoch === epoch && state.user?.id === user?.id && state.user?.role === user?.role
   }
-  const { queryKey, head, page, history, items, repeatedCursor, hasNextPage, loadMore, refresh } = useNotificationInbox()
   const client = useQueryClient()
-  const loading = head.isPending
   const [apiError, setApiError] = useState('')
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<Record<string, Pick<NotificationItem, 'scope' | 'projectName' | 'code' | 'actionUrl' | 'actionLabel' | 'safetyMeasure' | 'sourceNotes'>>>({})
@@ -66,15 +64,30 @@ const NotificationInbox: React.FC = () => {
   const [detailError, setDetailError] = useState('')
   const pendingDetail = useRef<AbortController | null>(null)
   const [priorityFilter, setPriorityFilter] = useState<NotificationPriorityFilter>('ALL')
-  const [searchQuery, setSearchQuery] = useState(''), [unreadOnly, setUnreadOnly] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [projectFilter, setProjectFilter] = useState('')
+  const [unreadOnly, setUnreadOnly] = useState(false)
   const [urlParams] = useSearchParams()
   const hasDutyParams = Boolean(urlParams.get('dutyProject') || urlParams.get('clockId') || urlParams.get('digestId'))
   const [activeTab, setActiveTab] = useState<'feed' | 'duty'>(hasDutyParams ? 'duty' : 'feed')
+  const { queryKey, feed, page, items, repeatedCursor, hasNextPage, refresh } = useOperationsNotificationInbox({
+    projectId: projectFilter || undefined,
+    read: unreadOnly ? false : undefined,
+    search: search || undefined,
+  }, activeTab === 'feed')
   useEffect(() => {
     if (hasDutyParams) setActiveTab('duty')
   }, [hasDutyParams])
   const show = useToastStore(state => state.show)
   const [expanded, setExpanded] = useState<string | null>(null)
+  useEffect(() => {
+    pendingDetail.current?.abort()
+    setExpanded(null)
+    setDetails({})
+    setDetailLoading('')
+    setDetailError('')
+  }, [activeTab, projectFilter, search, unreadOnly])
   const role = user?.role
   const basePath = role === RoleCode.SUPERVISOR ? '/sup' : '/pm'
   const projectQuery = useQuery({
@@ -118,7 +131,10 @@ const NotificationInbox: React.FC = () => {
       const verified = await notificationService.markRead(id, target.version || '')
       if (!currentSession()) return
       await client.cancelQueries({ queryKey })
-      if (currentSession()) applyNotificationRead(client, queryKey, verified)
+      if (currentSession()) {
+        applyNotificationRead(client, queryKey, verified)
+        await client.invalidateQueries({ queryKey: [...queryKey, 'operations'] })
+      }
     } catch (error) {
       if (currentSession()) { setApiError(notificationError(error)); await refresh() }
     } finally {
@@ -260,12 +276,7 @@ const NotificationInbox: React.FC = () => {
   }
 
   const codeLabels = useMemo(() => shortDisplayCodes(notifications.flatMap(item => item.code ? [item.code] : []), 'TASK'), [notifications])
-  const filtered = useMemo(() => notifications.filter((n) => {
-    if (priorityFilter !== 'ALL' && n.priority !== priorityFilter) return false
-    if (unreadOnly && n.read) return false
-    const q = searchQuery.trim().toLowerCase()
-    return !q || [n.message, n.title, n.code, n.code ? codeLabels.get(n.code) : undefined, n.projectName].some(value => value?.toLowerCase().includes(q))
-  }), [notifications, priorityFilter, unreadOnly, searchQuery, codeLabels])
+  const filtered = notifications.filter(item => priorityFilter === 'ALL' || item.priority === priorityFilter)
   const unreadCount = notifications.filter((n) => !n.read).length
   const selectedItem = expanded ? filtered.find((n) => n.id === expanded) || notifications.find((n) => n.id === expanded) : undefined
 
@@ -274,7 +285,7 @@ const NotificationInbox: React.FC = () => {
       <PageHeader
         title="Thông báo"
         subtitle={
-          head.isSuccess
+          feed.isSuccess
             ? `${unreadCount} chưa đọc / ${notifications.length} thông báo đã tải`
             : undefined
         }
@@ -284,7 +295,7 @@ const NotificationInbox: React.FC = () => {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={head.isFetching || history.isFetching || busy}
+              disabled={feed.isFetching || busy}
               onClick={() => { setApiError(''); void refresh() }}
             >
               Tải lại
@@ -294,7 +305,7 @@ const NotificationInbox: React.FC = () => {
               pendingLabel="Đang đánh dấu..."
               successLabel="Đã đọc tất cả"
               onAction={async () => { await handleMarkAllAsRead() }}
-              disabled={busy || (!notificationService.hasPendingBatch() && (!head.isSuccess || (unreadCount === 0 && !hasNextPage)))}
+              disabled={busy || (!notificationService.hasPendingBatch() && !feed.isSuccess)}
             />
           </div>
         }
@@ -411,13 +422,26 @@ const NotificationInbox: React.FC = () => {
           {activeTab === 'feed' ? (
             <>
               <div className="rg-holo-card p-4 flex flex-wrap items-center gap-3 text-xs">
-                <RgSearchField
-                  aria-label="Tìm trong thông báo đã tải"
-                  placeholder="Tìm theo nội dung, tên dự án, mã nhiệm vụ..."
-                  value={searchQuery}
-                  onValueChange={setSearchQuery}
-                  className="w-72 max-w-full"
-                />
+                <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+                  event.preventDefault()
+                  setSearch(searchQuery.trim().slice(0, 255))
+                }}>
+                  <RgSearchField
+                    aria-label="Tìm thông báo"
+                    placeholder="Nội dung hoặc tên, mã dự án"
+                    value={searchQuery}
+                    onValueChange={value => { setSearchQuery(value); if (!value.trim()) setSearch('') }}
+                    className="w-60 max-w-full"
+                  />
+                  <ArcButton type="submit" size="sm" variant="secondary">Tìm</ArcButton>
+                </form>
+                <div className="w-44">
+                  <RgSelect hideLabel label="Dự án" value={projectFilter || 'ALL'}
+                    onValueChange={value => setProjectFilter(value === 'ALL' ? '' : value)}
+                    options={[{ value: 'ALL', label: 'Mọi dự án' }, ...(projectCatalog ?? []).map(project => ({
+                      value: project.projectId, label: project.name,
+                    }))]} />
+                </div>
                 <div className="w-44">
                   <RgSelect
                     hideLabel
@@ -440,10 +464,10 @@ const NotificationInbox: React.FC = () => {
                 {projectQuery.isError && <span className="text-rose-600 dark:text-rose-400" role="status">{lookupNote(projectQuery.error, 'tên dự án')}</span>}
               </div>
               <section aria-label="Thông báo đã nhận" className="min-w-0 space-y-3">
-                <NotificationsFeed basePath={basePath} expanded={expanded} loading={loading} error={apiError || (head.error || history.error ? 'Không tải được thông báo. Vui lòng thử lại.' : repeatedCursor ? 'Máy chủ trả trang đã đọc. Hãy tải lại.' : '')} detailLoading={detailLoading} detailError={detailError} busy={busy} filteredNotifications={filtered} codeLabels={codeLabels} onMarkAsRead={handleMarkAsRead} onNavigateAction={handleNavigateAction} />
+                <NotificationsFeed basePath={basePath} expanded={expanded} loading={feed.isPending} error={apiError || (feed.error && !feed.isFetchNextPageError ? 'Không tải được thông báo. Vui lòng thử lại.' : repeatedCursor ? 'Máy chủ trả trang đã đọc. Hãy tải lại.' : '')} detailLoading={detailLoading} detailError={detailError} busy={busy} filteredNotifications={filtered} codeLabels={codeLabels} onMarkAsRead={handleMarkAsRead} onNavigateAction={handleNavigateAction} />
                 {hasNextPage && !repeatedCursor && (
-                  <ArcButton type="button" variant="secondary" size="sm" disabled={history.isFetching || busy} onClick={() => void loadMore()}>
-                    Tải thêm thông báo
+                  <ArcButton type="button" variant="secondary" size="sm" disabled={feed.isFetching || busy} onClick={() => void feed.fetchNextPage({ cancelRefetch: false })}>
+                    {feed.isFetchNextPageError ? 'Thử tải thêm' : 'Tải thêm thông báo'}
                   </ArcButton>
                 )}
               </section>
