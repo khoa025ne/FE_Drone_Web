@@ -6,7 +6,7 @@ import { BackgroundRefreshPill, MediaLoadingOverlay } from '../../../components/
 import { useAuthStore } from '../../../store/authStore'
 import { RoleCode } from '../../../types/enums'
 
-const videoErrorText = (error: SourceVideoError) => ({ pending: "Tệp chưa được xác minh.", forbidden: "Bạn không có quyền đọc video.", auth: "Phiên đăng nhập không còn hiệu lực.", "not-found": "Không tìm thấy video.", storage: "Kho lưu trữ video tạm thời không khả dụng.", integrity: "Tệp video không vượt qua kiểm tra tính toàn vẹn.", mime: "Tệp có định dạng không phù hợp.", size: "Tệp vượt giới hạn cho phép.", timeout: "Quá thời gian đọc video.", network: "Mất kết nối khi đọc video.", transport: "Chưa thể kết nối đến nguồn video.", aborted: "Đã dừng đọc video.", other: "Không đọc được video nguồn." }[error.kind])
+const videoErrorText = (error: SourceVideoError) => ({ pending: "Tệp chưa được xác minh.", forbidden: "Bạn không có quyền đọc video.", auth: "Phiên đăng nhập không còn hiệu lực.", "not-found": "Không tìm thấy video.", storage: "Kho lưu trữ video tạm thời không khả dụng.", integrity: "Tệp video không vượt qua kiểm tra tính toàn vẹn.", mime: "Tệp có định dạng không phù hợp.", size: "Tệp vượt giới hạn cho phép.", timeout: "Quá thời gian đọc video.", network: "Mất kết nối khi đọc video.", transport: "Chưa thể kết nối đến nguồn video.", range: "Không đọc được khoảng byte của bản xem trước. Hãy đọc lại bản xem trước.", aborted: "Đã dừng đọc video.", other: "Không đọc được video nguồn." }[error.kind])
 
 const mb = (n?: number) => (typeof n !== 'number' ? '—' : n < 1048576 ? `${(n / 1024).toFixed(1).replace('.', ',')} KB` : `${(n / 1048576).toFixed(2).replace('.', ',')} MB`)
 const videoFormatLabel = (mediaType?: string | null) => {
@@ -29,7 +29,13 @@ const MEDIA_ERROR: Record<number, string> = {
  * Phát bản xem trước của video khảo sát, với thao tác mở và tải tệp nguồn riêng.
  * Dùng `key={datasetId}` ở nơi gọi để hủy tải khi đổi bản nộp.
  */
-export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; versionNo?: number | null }> = ({ sourceFiles, versionNo }) => {
+export const SourceVideoPanel: React.FC<{
+  sourceFiles: SourceVideoRef[]
+  versionNo?: number | null
+  previewOnly?: boolean
+  seekTimeMs?: number | null
+  onPreviewAbsent?: () => void
+}> = ({ sourceFiles, versionNo, previewOnly = false, seekTimeMs, onPreviewAbsent }) => {
   const videos = sourceVideosOf(sourceFiles)
   const [openId, setOpenId] = useState('')
   const [loading, setLoading] = useState(false)
@@ -37,8 +43,10 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
   const [loaded, setLoaded] = useState<SourceVideoStream | null>(null)
   const [error, setError] = useState('')
   const [mediaError, setMediaError] = useState('')
+  const playerRef = useRef<HTMLVideoElement | null>(null)
   const [duration, setDuration] = useState<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const pollDelay = useRef(5000)
   const loadedRef = useRef<SourceVideoStream | null>(null)
   const epoch = useAuthStore((s) => s.authEpoch)
   const role = useAuthStore((s) => s.user?.role)
@@ -63,6 +71,7 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
     if (mode === 'retry' && abortRef.current) return
     release()
     if (mode !== 'refresh' && mode !== 'diagnose') {
+      pollDelay.current = 5000
       if (mode !== 'retry') setPreview(null)
       setLoaded(null); setMediaError(''); setDuration(null)
       setLoading(true)
@@ -76,8 +85,11 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
         if (stale()) { stream.release(); return }
         loadedRef.current = stream; setLoaded(stream)
       } else {
-        const result = await sourceVideoService.openPreview(ref, ctl.signal, mode === 'retry', mode === 'diagnose')
+        const result = await sourceVideoService.openPreview(ref, ctl.signal, mode === 'retry', mode === 'diagnose' || previewOnly)
         if (stale()) return
+        if (previewOnly && result.status === 'READY' && result.stream.rangeSupported !== true) {
+          throw new SourceVideoError('transport', 'Máy chủ chưa hỗ trợ phát bản xem trước theo HTTP Range.')
+        }
         if (result.status !== 'READY') { setMediaError(''); setDuration(null) }
         setPreview(result)
       }
@@ -96,13 +108,27 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
         setLoading(false)
       }
     }
-  }, [epoch, release])
+  }, [epoch, release, previewOnly])
 
   useEffect(() => {
     if (!activeVideo || !preparing) return
-    const timer = window.setTimeout(() => { void open(activeVideo, 'refresh') }, 5000)
+    const timer = window.setTimeout(() => {
+      pollDelay.current = Math.min(30000, pollDelay.current * 2)
+      void open(activeVideo, 'refresh')
+    }, pollDelay.current)
     return () => window.clearTimeout(timer)
   }, [activeVideo, open, preparing, preview])
+
+  useEffect(() => {
+    if (preview?.status === 'ABSENT') onPreviewAbsent?.()
+  }, [preview, onPreviewAbsent])
+
+  useEffect(() => {
+    const player = playerRef.current
+    if (player && duration !== null && typeof seekTimeMs === 'number' && Number.isFinite(seekTimeMs) && seekTimeMs >= 0) {
+      player.currentTime = Math.min(duration, seekTimeMs / 1000)
+    }
+  }, [duration, seekTimeMs])
 
   // Tải toàn tệp và kiểm SHA-256 trước khi chuyển cho trình tải của trình duyệt.
   const [downloading, setDownloading] = useState('')
@@ -117,9 +143,11 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
   }, [epoch])
   const attachVideo = useCallback((video: HTMLVideoElement | null) => {
     if (!video || !playerUrl) return
+    playerRef.current = video
     // React StrictMode may detach and reattach this ref without setting JSX props again.
     video.src = playerUrl
     return () => {
+      playerRef.current = null
       video.removeAttribute('src')
       video.load()
     }
@@ -148,7 +176,7 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
   }
   return (
     <div className="space-y-3" data-testid="source-video-panel">
-      <SectionTitle icon={<Film aria-hidden="true" size={16} className="text-[var(--accent-ink)] shrink-0" />}>Video nguồn của bản nộp{typeof versionNo === 'number' ? ` · bản ${versionNo}` : ''}</SectionTitle>
+      <SectionTitle icon={<Film aria-hidden="true" size={16} className="text-[var(--accent-ink)] shrink-0" />}>{previewOnly ? 'Bản xem trước clip' : 'Video nguồn của bản nộp'}{typeof versionNo === 'number' ? ` · bản ${versionNo}` : ''}</SectionTitle>
       {dlError && <Feedback error={videoErrorText(dlError)} />}
       {videos.length === 0 ? (
         <Empty icon={<VideoOff aria-hidden="true" size={18} className="text-[var(--accent-ink)] shrink-0" />}>Chưa có video nguồn trong bản nộp</Empty>
@@ -170,7 +198,7 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
                   {active
                     ? <PanelButton onClick={close} aria-label="Đóng video nguồn">{loading ? 'Hủy tải' : 'Đóng'}</PanelButton>
                     : <PanelButton variant="primary" disabled={loading} onClick={() => { void open(f) }} aria-label="Xem video nguồn">Xem video nguồn</PanelButton>}
-                  <PanelButton disabled={!!downloading} onClick={() => { void download(f) }} aria-label="Tải tệp nguồn">{downloading === f.fileId ? 'Đang tải…' : 'Tải tệp nguồn'}</PanelButton>
+                  {!previewOnly && <PanelButton disabled={!!downloading} onClick={() => { void download(f) }} aria-label="Tải tệp nguồn">{downloading === f.fileId ? 'Đang tải…' : 'Tải tệp nguồn'}</PanelButton>}
                 </div>
                 {active && (
                   <div className="mt-3 space-y-2">
@@ -188,9 +216,9 @@ export const SourceVideoPanel: React.FC<{ sourceFiles: SourceVideoRef[]; version
                     {!loading && !error && preview?.status === 'FAILED' && <Feedback error="Không tạo được bản xem trước." />}
                     {!loading && (player || preview?.status === 'ABSENT' || preview?.status === 'FAILED' || error) && (
                       <div className="flex flex-wrap gap-2">
-                        {loaded
+                        {!previewOnly && (loaded
                           ? <PanelButton onClick={() => { void open(f) }}>Mở bản xem trước</PanelButton>
-                          : <PanelButton onClick={() => { void open(f, 'original') }}>Mở video gốc</PanelButton>}
+                          : <PanelButton onClick={() => { void open(f, 'original') }}>Mở video gốc</PanelButton>)}
                         {preview?.status === 'FAILED' && canRetry && <PanelButton onClick={() => { void open(f, 'retry') }}>Thử tạo lại bản xem trước</PanelButton>}
                         {(error || (mediaError && !loaded)) && preview?.status !== 'FAILED' && <PanelButton onClick={() => { void open(f) }}>Đọc lại bản xem trước</PanelButton>}
                       </div>

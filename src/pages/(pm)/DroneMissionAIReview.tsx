@@ -24,9 +24,24 @@ import { MissionTriageList, filterDetections } from './drone-review/MissionTriag
 import { useBackgroundFramePrefetch } from './drone-review/DetectionFrame'
 import { DefectDetailVerify } from './DefectDetailVerify'
 import { surveyListSearch } from './surveys/surveyListNavigation'
+import { OperationalMissionReview } from './drone-review/OperationalMissionReview'
+import { operationalReviewMissionId } from './drone-review/missionOperations'
 import './drone-review/reviewWorkspace.css'
 
 export const DroneMissionAIReview: React.FC = () => {
+  const { id } = useParams<{ id: string }>()
+  const { pathname } = useLocation()
+  const [params] = useSearchParams()
+  const userRole = useAuthStore((s) => s.user?.role)
+  const missionId = operationalReviewMissionId(pathname, id, params)
+  const projectId = params.get('projectId')
+  if (userRole === RoleCode.PROJECT_MANAGER && missionId && projectId) {
+    return <OperationalMissionReview projectId={projectId} missionId={missionId} />
+  }
+  return <LegacyDroneMissionAIReview />
+}
+
+const LegacyDroneMissionAIReview: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -41,7 +56,7 @@ export const DroneMissionAIReview: React.FC = () => {
   const authEpoch = useAuthStore(state => state.authEpoch)
   const isSupervisor = user?.role === RoleCode.SUPERVISOR
   const basePath = isSupervisor ? '/sup' : '/pm'
-  const backSearch = surveyListSearch(new URLSearchParams(location.state?.surveyListSearch ?? ''))
+  const backSearch = surveyListSearch(new URLSearchParams(location.state?.surveyListSearch ?? ''), !isSupervisor)
   const listHref = `${basePath}/surveys${backSearch.size ? `?${backSearch}` : ''}`
   const listState = Number.isFinite(location.state?.surveyListY) ? { surveyListY: location.state.surveyListY as number } : undefined
 

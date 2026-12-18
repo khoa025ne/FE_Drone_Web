@@ -32,7 +32,7 @@ export type SourceVideoProgress = (loaded: number, total: number | null) => void
 
 /** Lỗi đã phân loại để UI báo đúng nguyên nhân (không gộp thành "lỗi chung"). */
 export class SourceVideoError extends Error {
-  constructor(public kind: 'pending' | 'forbidden' | 'auth' | 'not-found' | 'storage' | 'mime' | 'size' | 'integrity' | 'timeout' | 'network' | 'transport' | 'aborted' | 'other', message: string) {
+  constructor(public kind: 'pending' | 'forbidden' | 'auth' | 'not-found' | 'storage' | 'mime' | 'size' | 'integrity' | 'timeout' | 'network' | 'transport' | 'range' | 'aborted' | 'other', message: string) {
     super(message)
   }
 }
@@ -115,11 +115,12 @@ async function openPreview(ref: SourceVideoRef, signal: AbortSignal, retry = fal
         }
         const body = await response.blob()
         const problem = response.status === 409 ? await body.text().then(raw => JSON.parse(raw)).catch(() => null) : null
-        if (attempt === 0 && problem?.code === 'preview_not_ready') {
+        if (attempt === 0 && (response.status === 416 || problem?.code === 'preview_not_ready')) {
           const fresh = await read()
           data = fresh.data
           continue
         }
+        if (response.status === 416) throw new SourceVideoError('range', 'Khoảng byte của bản xem trước không còn hợp lệ.')
         throw await classify({ response: { status: response.status, data: body } })
       } finally {
         await response.body?.cancel().catch(() => {})

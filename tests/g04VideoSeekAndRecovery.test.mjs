@@ -5,7 +5,7 @@ import { transform } from 'esbuild'
 
 const stripImports = (src) => src.replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"]\s*;?\r?\n?/gm, '')
 
-test('sourceVideoService skips eager Range probe on default preview and runs 401 auth recovery when diagnosePlayback=true', async () => {
+test('sourceVideoService probes preview Range in diagnose mode and recovers 401, 409 and 416', async () => {
   const src = await readFile(new URL('../src/api/services/sourceVideoService.ts', import.meta.url), 'utf8')
   const { code } = await transform(stripImports(src), { loader: 'ts', format: 'esm' })
 
@@ -15,6 +15,8 @@ test('sourceVideoService skips eager Range probe on default preview and runs 401
   let recoverCalls = 0
   let fetchCalls = 0
   let firstRange401 = true
+  let transientRangeStatus = null
+  let metadataReads = 0
 
   const prevFetch = globalThis.fetch
   globalThis.fetch = async (url, init) => {
@@ -25,6 +27,11 @@ test('sourceVideoService skips eager Range probe on default preview and runs 401
       firstRange401 = false
       return new Response('', { status: 401 })
     }
+    if (transientRangeStatus) {
+      const status = transientRangeStatus
+      transientRangeStatus = null
+      return new Response(status === 409 ? '{"code":"preview_not_ready"}' : '', { status })
+    }
     return new Response('x', {
       status: 206,
       headers: { 'Content-Type': 'video/mp4', 'Content-Range': 'bytes 0-0/1024' },
@@ -34,15 +41,16 @@ test('sourceVideoService skips eager Range probe on default preview and runs 401
   try {
     globalThis.__g04VideoDeps = {
       apiClient: {
-        get: async () => ({
-          data: {
+        get: async () => {
+          metadataReads++
+          return { data: {
             sourceVideoFileId: fileId,
             status: 'READY',
             contentPath,
             mediaType: 'video/mp4',
             sizeBytes: 1024,
-          },
-        }),
+          } }
+        },
       },
       useAuthStore: { getState: () => authState },
       devFileBearerHeader: () => ({}),
@@ -65,6 +73,14 @@ test('sourceVideoService skips eager Range probe on default preview and runs 401
     assert.equal(diag.stream.rangeSupported, true)
     assert.equal(fetchCalls, 2)
     assert.equal(recoverCalls, 1)
+
+    for (const status of [409, 416]) {
+      const readsBefore = metadataReads
+      transientRangeStatus = status
+      const preview = await sourceVideoService.openPreview(ref, ctl.signal, false, true)
+      assert.equal(preview.stream.rangeSupported, true)
+      assert.equal(metadataReads - readsBefore, 2)
+    }
   } finally {
     globalThis.fetch = prevFetch
   }
