@@ -66,14 +66,15 @@ test('acceptance list distinguishes loading, failed and empty reads', async () =
   const { code } = await transform(source.replace(/^import[\s\S]*?from ['"][^'"]+['"]$/gm, ''), { loader: 'tsx', format: 'cjs' })
   const module = { exports: {} }
   let query
-  new Function('module', 'React', 'useMemo', 'useQuery', 'useAuthStore', 'useNavigate', 'useSearchParams',
+  new Function('module', 'React', 'useMemo', 'useQuery', 'useAuthStore', 'useNavigate', 'useSearchParams', 'Link',
     'RoleCode', 'Icon', 'projectCatalogQuery', 'repairPackageRowsQuery', code)(
     module, React, React.useMemo, ({ queryKey }) => queryKey[0] === 'acceptance-packages' ? query : { data: [] },
     selector => {
       const state = { user: { id: 'actor', role: 'PROJECT_MANAGER' }, authEpoch: 1 }
       return selector ? selector(state) : state
     },
-    () => () => {}, () => [new URLSearchParams(), () => {}], { SUPERVISOR: 'SUPERVISOR' }, () => null,
+    () => () => {}, () => [new URLSearchParams(), () => {}], ({ to, children }) => React.createElement('a', { href: to }, children),
+    { SUPERVISOR: 'SUPERVISOR' }, () => null,
     () => ({ queryKey: ['project-catalog'] }), () => ({ queryKey: ['repair-packages'] }),
   )
   const List = module.exports.AcceptanceList

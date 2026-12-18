@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/authStore'
 import { RoleCode } from '../../types/enums'
@@ -9,6 +9,7 @@ import { repairPackageRowsQuery, type PackageRow } from '../../api/services/prop
 import { PackageThumbs } from './evidence-closeout/PackageThumbs'
 import { NO_DATA } from './evidence-closeout/acceptanceLabels'
 import { Icon } from '../../components/ui/Icon'
+import { OperationalPackageList } from '../(pm)/repair-proposals/OperationalPackageList'
 
 const EMPTY_PACKAGES: AcceptancePackage[] = []
 
@@ -37,6 +38,18 @@ const acceptancePackagesQuery = (authEpoch: number, userId: string | undefined, 
 })
 
 export const AcceptanceList: React.FC = () => {
+  const [params] = useSearchParams()
+  if (params.get('source') === 'operations' || params.has('state') || params.has('waitingFor')) {
+    return <OperationalPackageList view="acceptance" />
+  }
+  const projectId = params.get('projectId')
+  return <>
+    <Link className="rg-btn mb-3" to={'?' + new URLSearchParams({ source: 'operations', ...(projectId ? { projectId } : {}) })}>Nghiệm thu theo dự án</Link>
+    <LegacyAcceptanceList />
+  </>
+}
+
+const LegacyAcceptanceList: React.FC = () => {
   const navigate = useNavigate()
   const user = useAuthStore(state => state.user)
   const authEpoch = useAuthStore(state => state.authEpoch)

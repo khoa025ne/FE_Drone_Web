@@ -21,6 +21,7 @@ import { beErrorText } from './evidence-closeout/acceptanceLabels'
 import { ConflictRecoveryBanner, EmptyState, ErrorState, SkeletonLayout } from '../../components/ui/StateBlocks'
 import { useRouteBreadcrumb } from '../../components/layout/BreadcrumbContext'
 import { useSubmitGuard } from '../../hooks/useSubmitGuard'
+import { OperationalPackageDetail } from '../(pm)/repair-proposals/OperationalPackageDetail'
 
 export type { RepairTrackType, ItemReviewStatus, CaseItem }
 
@@ -33,6 +34,7 @@ export const EvidenceCloseoutDetail: React.FC = () => {
   const user = useAuthStore((s) => s.user)
   const authEpoch = useAuthStore((s) => s.authEpoch)
   const packageId = batchId || id || ''
+  if (params.get('source') === 'operations') return <OperationalPackageDetail packageId={packageId || params.get('packageId') || undefined} view="acceptance" />
   const scope = JSON.stringify([authEpoch, user?.id, user?.role, packageId, requestedProject, requestedItem, requestedTask])
   return <CloseoutDetail key={scope} packageId={packageId} requestedProject={requestedProject} requestedItem={requestedItem} requestedTask={requestedTask} />
 }
