@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
+import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import { getMainScrollTop, scrollMainTo } from '../../utils/mainScroll'
 import { useQuery } from '@tanstack/react-query'
@@ -24,10 +24,18 @@ import { CaseNavigationGuard } from './ai-review/CaseNavigationGuard'
 import { useRecordProject } from '../../components/layout/OfficeProject'
 
 const emptyMissions: SurveyMission[] = []
+const OperationalMissionList = lazy(() => import('./surveys/OperationalMissionList').then(module => ({ default: module.OperationalMissionList })))
 
-export const SurveyRequests: React.FC = () => (
-  <CaseNavigationGuard recordParameter="surveyRecordId"><SurveyRequestsContent /></CaseNavigationGuard>
-)
+export const SurveyRequests: React.FC = () => {
+  const [params] = useSearchParams()
+  const role = useAuthStore(state => state.user?.role)
+  const explicitSource = params.get('flightSource')
+  const records = ['surveyRecordId', 'highlightCode', 'flightView', 'flightFilter', 'flightProject', 'flightSearch', 'flightDate'].some(key => params.has(key))
+  if (role === RoleCode.PROJECT_MANAGER && (explicitSource === 'missions' || (explicitSource !== 'records' && !records))) {
+    return <Suspense fallback={<SkeletonLayout variant="grid" />}><OperationalMissionList /></Suspense>
+  }
+  return <CaseNavigationGuard recordParameter="surveyRecordId"><SurveyRequestsContent /></CaseNavigationGuard>
+}
 
 const SurveyRequestsContent: React.FC = () => {
   const navigate = useNavigate()
@@ -45,6 +53,7 @@ const SurveyRequestsContent: React.FC = () => {
   } = surveyListView(searchParams)
   const updateFilter = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
+    if (isPM) next.set('flightSource', 'records')
     if (value) next.set(key, value)
     else next.delete(key)
     setSearchParams(next, { replace: true, state: location.state })
@@ -197,7 +206,7 @@ const SurveyRequestsContent: React.FC = () => {
     const id = path.match(/surveys\/([^/]+)\/review/)?.[1]
     const mission = missions.find(m => m.id === id)
     if (mission) openDetail(mission)
-    else navigate(path, { state: { surveyListSearch: surveyListSearch(searchParams).toString(), surveyListY: getMainScrollTop() } })
+    else navigate(path, { state: { surveyListSearch: surveyListSearch(searchParams, isPM).toString(), surveyListY: getMainScrollTop() } })
   }
   const sim = useDroneSimulator(() => { void fetchMissions() })
 
@@ -257,6 +266,7 @@ const SurveyRequestsContent: React.FC = () => {
       }}
       onClose={() => {
         const next = new URLSearchParams(searchParams)
+        if (isPM) next.set('flightSource', 'records')
         next.delete('surveyRecordId')
         next.delete('surveyRecordKind')
         next.delete('datasetId')
@@ -277,6 +287,7 @@ const SurveyRequestsContent: React.FC = () => {
           basePath={basePath}
           isSupervisor={isSupervisor}
           onNavigate={navigate}
+          missionsHref={isPM ? '/pm/surveys?' + new URLSearchParams({ flightSource: 'missions', ...(requestedProject !== 'ALL' ? { projectId: requestedProject } : {}) }) : undefined}
         />
 
         {selectedRecord && !selectedMission && !list.isFetching && list.isSuccess && (

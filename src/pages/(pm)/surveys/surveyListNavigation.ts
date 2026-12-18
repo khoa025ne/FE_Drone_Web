@@ -2,8 +2,9 @@ import type { SurveyCalendarView } from './surveyCalendarDates'
 
 const listKeys = ['flightView', 'flightFilter', 'projectId', 'flightProject', 'flightSearch', 'flightDate'] as const
 
-export function surveyListSearch(params: URLSearchParams) {
+export function surveyListSearch(params: URLSearchParams, recordsOnly = false) {
   const result = new URLSearchParams()
+  if (recordsOnly || params.get('flightSource') === 'records') result.set('flightSource', 'records')
   for (const key of listKeys) {
     const value = params.get(key)
     if (value) result.set(key, value)

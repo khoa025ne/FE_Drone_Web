@@ -1,5 +1,6 @@
 import React from 'react'
 import { PlusCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { PageHeader } from '../../../components/ui/PageHeader'
 
@@ -7,12 +8,14 @@ interface SurveyHeaderProps {
   basePath: string
   isSupervisor: boolean
   onNavigate: (path: string) => void
+  missionsHref?: string
 }
 
 export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
   basePath: _basePath,
   isSupervisor,
   onNavigate,
+  missionsHref,
 }) => {
   return (
     <PageHeader
@@ -27,12 +30,13 @@ export const SurveyHeader: React.FC<SurveyHeaderProps> = ({
           : 'Quản lý hồ sơ bay và thẩm định AI theo phạm vi dự án.'
       }
       actions={
-        !isSupervisor ? (
+        !isSupervisor ? <>
+          {missionsHref && <Link className="rg-btn" to={missionsHref}>Danh sách chuyến bay</Link>}
           <ArcButton variant="primary" size="sm" onClick={() => onNavigate('/pm/surveys/create')}>
             <PlusCircle className="w-4 h-4" />
             <span>Tạo yêu cầu bay</span>
           </ArcButton>
-        ) : undefined
+        </> : undefined
       }
     />
   )

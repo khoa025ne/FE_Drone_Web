@@ -26,6 +26,9 @@ import { Icon } from '../../components/ui/Icon'
 import { useToastStore } from '../../store/toastStore'
 import { FormField, RgSelect } from '../../components/ui/FormControls'
 import { surveyMissionQuery, surveyWarrantyKey } from './surveys/surveyMissionQuery'
+import { SkeletonLayout } from '../../components/ui/StateBlocks'
+
+const OperationalMissionOffer = React.lazy(() => import('./surveys/OperationalMissionOffer').then(module => ({ default: module.OperationalMissionOffer })))
 
 const bandLabels: Record<SurveyScope['targetBand'], string> = {
   SURFACE: 'Mặt đường', LEFT_EDGE: 'Mép trái', RIGHT_EDGE: 'Mép phải',
@@ -47,9 +50,13 @@ function reportSurveyCreateError(step: string, error: unknown) {
   })
 }
 
-export const CreateSurvey: React.FC = () => (
-  <CaseNavigationGuard><CreateSurveyContent /></CaseNavigationGuard>
-)
+export const CreateSurvey: React.FC = () => {
+  const [params] = useSearchParams()
+  if (params.get('flightSource') === 'missions') {
+    return <React.Suspense fallback={<SkeletonLayout variant="grid" />}><OperationalMissionOffer /></React.Suspense>
+  }
+  return <CaseNavigationGuard><CreateSurveyContent /></CaseNavigationGuard>
+}
 
 const CreateSurveyContent: React.FC = () => {
   const navigate = useNavigate()

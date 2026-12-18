@@ -26,3 +26,9 @@ test('invalid view, filter or calendar date keeps existing defaults', () => {
     view: 'WEEK', tab: 'ALL', project: 'ALL', search: '', anchor: undefined,
   })
 })
+
+test('returning from PM legacy AI review retains the records entry point without other filters', () => {
+  assert.equal(surveyListSearch(new URLSearchParams('surveyRecordId=task'), true).toString(), 'flightSource=records')
+  assert.equal(surveyListSearch(new URLSearchParams('flightSource=records')).toString(), 'flightSource=records')
+  assert.equal(surveyListSearch(new URLSearchParams('flightSource=missions')).toString(), '')
+})

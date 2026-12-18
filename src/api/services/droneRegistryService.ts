@@ -10,6 +10,7 @@ export const droneStatusLabels = {
   RETIRED: 'Ngừng sử dụng',
 }
 export type DroneStatus = keyof typeof droneStatusLabels
+export type DroneSort = 'serialNoAsc' | 'serialNoDesc' | 'modelAsc' | 'modelDesc'
 
 export interface DroneRegistryRow {
   id: string
@@ -202,10 +203,23 @@ async function submit(command?: DroneCommand) {
 }
 
 export const droneRegistryService = {
-  async list(status?: DroneStatus, cursor?: string, signal?: AbortSignal): Promise<DronePage> {
+  async list(
+    status?: DroneStatus,
+    cursor?: string,
+    signal?: AbortSignal,
+    options?: { search?: string; sort?: DroneSort },
+  ): Promise<DronePage> {
     supervisorSession()
+    const search = options?.search?.trim()
+    const sort = options?.sort
     const { data } = await apiClient.get<DronePage>('/drones', {
-      params: { ...(status ? { status } : {}), ...(cursor !== undefined ? { cursor } : {}), limit: 25 },
+      params: {
+        ...(status ? { status } : {}),
+        ...(search ? { search } : {}),
+        ...(sort ? { sort } : {}),
+        ...(cursor !== undefined ? { cursor } : {}),
+        limit: 25,
+      },
       signal,
     })
     if (!Array.isArray(data?.items) || !data.items.every(isDrone) ||
