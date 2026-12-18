@@ -232,6 +232,7 @@ export const TimelineDetailDialog: React.FC<TimelineDetailDialogProps> = ({
                 </summary>
                 <div className="px-1 pb-2 pt-1">
                   <TimelineEventHistory
+                    context={ctx}
                     events={stageAuditEvents}
                     loading={auditLoading}
                     error={auditError}

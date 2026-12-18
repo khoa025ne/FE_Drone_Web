@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { type HubProject } from '../../api/services/projectService'
 import { projectCatalogQuery, projectMembersQuery } from '../../api/services/projectQueries'
 import { deviceState, intentJournal, isUnknownOutcome, offlineCoordinationService, offlineError, type OfflineDetail, type OfflineRow } from '../../api/services/offlineCoordinationService'
@@ -14,6 +14,7 @@ import { RgSelect } from '../../components/ui/FormControls'
 import { ConflictRecoveryBanner, ErrorState, SkeletonLayout } from '../../components/ui/StateBlocks'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { CopyButton } from '@/components/arc/copy-button/copy-button'
+import { OperationalFieldBoard } from './field-tasks/OperationalFieldBoard'
 
 const ROLE_LABEL: Record<string, string> = {
   ProjectManager: 'Chỉ huy trưởng (PM)',
@@ -49,13 +50,18 @@ const journalKey = (actor: string, project: string, id: string) => `rg.offline.r
  * Hiển thị danh sách thiết bị đã đăng ký theo dự án, điều hướng trực tiếp sang Nghiệm thu / Gói sửa chữa
  * và cho phép thu hồi đăng ký thiết bị khi đúng chủ sở hữu theo phân quyền Backend.
  */
-export const OfflineCoordination: React.FC<{ initialSync?: boolean }> = () => {
+export const OfflineCoordination: React.FC<{ initialSync?: boolean }> = ({ initialSync }) =>
+  initialSync ? <OperationalFieldBoard initialTab="results" syncView /> : <OfflineDevices />
+
+const OfflineDevices: React.FC = () => {
   const user = useAuthStore((s) => s.user)
   const role = user?.role, actorId = user?.id || ''
   const epoch = useAuthStore((s) => s.authEpoch)
   const queryClient = useQueryClient()
   const isPM = role === RoleCode.PROJECT_MANAGER, isSup = role === RoleCode.SUPERVISOR
   const [selectedProjectId, setProjectId] = useState('')
+  const [params] = useSearchParams()
+  const requestedProjectId = params.get('projectId')
   const [actionError, setError] = useState('')
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState<{ id: string; detail?: OfflineDetail; loading: boolean; error?: string } | null>(null)
@@ -71,12 +77,13 @@ export const OfflineCoordination: React.FC<{ initialSync?: boolean }> = () => {
     ...projectCatalogQuery(epoch, user?.id, role),
     enabled: !!user?.id,
   })
-  const projects: HubProject[] | null = catalogQuery.data ?? (catalogQuery.isError ? [] : null)
+  const projects: HubProject[] | null = catalogQuery.isSuccess ? catalogQuery.data : catalogQuery.isError ? [] : null
   const projectId = useMemo(() => {
     if (!projects?.length) return ''
     if (selectedProjectId && projects.some((p) => p.id === selectedProjectId)) return selectedProjectId
+    if (requestedProjectId) return projects.find(project => project.id === requestedProjectId)?.id ?? ''
     return projects[0].id
-  }, [projects, selectedProjectId])
+  }, [projects, selectedProjectId, requestedProjectId])
 
   const ctx = `${epoch}|${actorId}|${projectId}`
   const ctxRef = useRef(ctx); ctxRef.current = ctx
@@ -289,6 +296,9 @@ export const OfflineCoordination: React.FC<{ initialSync?: boolean }> = () => {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {projectId && <Link className="rg-btn" to={`${basePath}/conflict-center?${new URLSearchParams({ projectId })}`}>
+            Theo dõi đồng bộ
+          </Link>}
           <Link to={`${basePath}/acceptance${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`}>
             <ArcButton type="button" variant="primary" size="sm">Mở màn Nghiệm thu</ArcButton>
           </Link>

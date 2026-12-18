@@ -4,9 +4,13 @@ import { FlowConnector } from './FlowConnector'
 import { StatusBeacon, type BeaconTone } from './StatusBeacon'
 import { auditActionLabel, auditActorLabel, formatViDateTime } from './timelineStatusAdapter'
 import type { WireState } from './types'
+import { operationsSourceLink } from '../../../utils/operationsSourceLink'
+import { roleBasePath, type TimelineRouteContext } from './timelineRouteMap'
+import { TimelineRecordLink } from './TimelineRecordLink'
 
 interface TimelineEventHistoryProps {
   events: TimelineItem[]
+  context?: TimelineRouteContext
   loading?: boolean
   error?: string
   onRetry?: () => void
@@ -27,6 +31,7 @@ function eventVisual(action: string): { tone: BeaconTone; wireState: WireState }
 
 export const TimelineEventHistory: React.FC<TimelineEventHistoryProps> = ({
   events,
+  context,
   loading,
   error,
   onRetry,
@@ -74,13 +79,15 @@ export const TimelineEventHistory: React.FC<TimelineEventHistoryProps> = ({
             const { tone, wireState } = eventVisual(ev.action)
             const hasNext = index < events.length - 1
             const actionText = auditActionLabel(ev.action)
+            const basePath = roleBasePath(context?.role)
+            const target = basePath ? operationsSourceLink(basePath, ev.source.type, context?.projectId, ev.source.id) : undefined
             return (
               <div key={`${ev.source.type}:${ev.eventId}`} className="pt-event">
                 {hasNext && <FlowConnector state={wireState} variant="event" />}
                 <StatusBeacon tone={tone} label={actionText} size="sm" className="pt-event-beacon" />
                 <div className="min-w-0">
                   <div className="text-[13px] font-medium text-[var(--foreground)] leading-snug">
-                    {actionText}
+                    {target ? <TimelineRecordLink to={target}>{actionText}</TimelineRecordLink> : actionText}
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[var(--text-secondary)]">
                     <span className="font-mono tabular-nums">{formatViDateTime(ev.occurredAt)}</span>

@@ -1,5 +1,4 @@
 import { apiClient } from '../client'
-import { readProjectCatalog } from './projectCatalog'
 import {
   MeasurementValidationSample,
   MeasurementValidationRun
@@ -87,6 +86,43 @@ export const INITIAL_VALIDATION_METRICS = {
   }
 }
 
+export interface ValidationRunListItem {
+  runId: string
+  modelVersionId?: string | null
+  datasetSplitId?: string | null
+  status?: string | null
+  measurementType?: string | null
+  unit?: string | null
+}
+
+export interface ValidationPair {
+  groundTruthId?: string | null
+  derivedMeasurementId?: string | null
+  sampleId?: string | null
+  roadSectionVersionId?: string | null
+  measurementType?: string | null
+  unit?: string | null
+  derivedUnit?: string | null
+}
+
+export interface ValidationListPage {
+  runs: ValidationRunListItem[]
+  pairs: ValidationPair[]
+  nextRunOffset: number | null
+  nextPairOffset: number | null
+}
+
+export interface ValidationResult {
+  id: string
+  usedCount?: number | null
+  excludedCount?: number | null
+  bias?: number | null
+  mae?: number | null
+  rmse?: number | null
+  unit?: string | null
+  exclusionReasons?: string[] | null
+}
+
 export const validationService = {
   /**
    * Lấy danh sách dự án trong phạm vi phụ trách của PM
@@ -95,29 +131,20 @@ export const validationService = {
     return VALIDATION_PROJECT_OPTIONS
   },
 
-  /**
-   * Tổng quan màn Thực nghiệm Đối soát (RPT-09). Dự án lấy từ BE (GET /projects, phân trang).
-   * BE KHÔNG có API liệt kê mẫu đối soát hay các đợt kiểm định: chỉ có tạo theo danh sách cặp id và đọc số liệu theo id
-   * (POST /projects/{id}/validation-runs, GET /validation-runs/{id}). Vì vậy mẫu và đợt chạy luôn rỗng, không giả lập.
-   */
-  async getValidationOverview(signal?: AbortSignal, fresh = false): Promise<{
-    activeRun: ExtendedValidationRun | null
-    samples: ExtendedValidationSample[]
-    runs: ExtendedValidationRun[]
-    activeJob: AsyncValidationJob | null
-    projects: ValidationProjectOption[]
-  }> {
-    const { items } = await readProjectCatalog(signal, fresh)
-    const projects = items.map(p => ({
-      id: p.projectId, name: p.name, code: p.projectCode, chainage: '—', surface_type: '—',
-    }))
-    return {
-      activeRun: null,
-      samples: [],
-      runs: [],
-      activeJob: null,
-      projects,
+  async listValidationRuns(projectId: string, offsets: { runOffset: number; pairOffset: number }, signal?: AbortSignal): Promise<ValidationListPage> {
+    const { data } = await apiClient.get<ValidationListPage>(`/projects/${projectId}/validation-runs`, {
+      params: { ...offsets, limit: 25 }, signal,
+    })
+    const validNextOffset = (next: number | null, current: number) =>
+      next === null || (Number.isInteger(next) && next > current)
+    if (!Array.isArray(data?.runs) || !Array.isArray(data?.pairs) ||
+      !data.runs.every(run => typeof run?.runId === 'string' && run.runId.length > 0) ||
+      !data.pairs.every(pair => pair !== null && typeof pair === 'object') ||
+      !validNextOffset(data.nextRunOffset, offsets.runOffset) ||
+      !validNextOffset(data.nextPairOffset, offsets.pairOffset)) {
+      throw new Error('Máy chủ trả dữ liệu đối soát hoặc offset không hợp lệ.')
     }
+    return data
   },
 
   /**
@@ -167,8 +194,9 @@ export const validationService = {
   /**
    * Đọc kết quả validation run (GET /api/v1/validation-runs/{runId})
    */
-  async getValidationResult(runId: string, signal?: AbortSignal): Promise<any> {
-    const res = await apiClient.get(`/validation-runs/${runId}`, { signal })
-    return res.data
+  async getValidationResult(runId: string, signal?: AbortSignal): Promise<ValidationResult> {
+    const { data } = await apiClient.get<ValidationResult>(`/validation-runs/${runId}`, { signal })
+    if (data?.id !== runId) throw new Error('Máy chủ trả sai đợt kiểm định.')
+    return data
   }
 }

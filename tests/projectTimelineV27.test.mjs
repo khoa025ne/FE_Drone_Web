@@ -111,6 +111,17 @@ test('API failure yields unknown status, never not_started or completed', () => 
   assert.equal(stages[5].status, 'unknown')
 })
 
+test('a missing metric cannot complete the timeline or count as zero work', () => {
+  const stages = adapter.deriveTimelineStages({
+    summary: { metrics: [
+      { code: 'repairItemsByStatus', dimensions: { status: 'SUBMITTED' }, value: null, availability: 'PARTIAL' },
+      { code: 'repairItemsByStatus', dimensions: { status: 'CONFIRMED' }, value: 2, availability: 'AVAILABLE' },
+    ] },
+  })
+  assert.equal(stages[4].status, 'unknown')
+  assert.equal(stages[5].status, 'unknown')
+})
+
 test('timestamp formatting never invents dates and preserves date-only without timezone shift', () => {
   assert.equal(adapter.formatViDateTime(null), '—')
   assert.equal(adapter.formatViDateTime(undefined), '—')
@@ -147,7 +158,8 @@ test('timelineRoutes builds verified RBAC-safe URLs and refuses missing IDs or u
   assert.equal(routesMod.timelineRoutes.caseDetail(supCtx, 'case-1'), '/sup/cases?projectId=proj-123&caseId=case-1')
   assert.equal(routesMod.timelineRoutes.caseDetail(pmCtx, 'case-1'), '/pm/ai-inbox?projectId=proj-123&caseId=case-1')
   assert.equal(routesMod.timelineRoutes.repairPackageDetail(pmCtx, 'pkg-1'), '/pm/proposals?projectId=proj-123&repairPackageId=pkg-1')
-  assert.equal(routesMod.timelineRoutes.acceptanceBatch(supCtx, 'pkg-1'), '/sup/acceptance/pkg-1')
+  assert.equal(routesMod.timelineRoutes.acceptanceBatch(supCtx, 'pkg-1'), '/sup/acceptance/pkg-1?projectId=proj-123')
+  assert.equal(routesMod.timelineRoutes.fieldTaskDetail(pmCtx, 'task-1'), '/pm/field-tasks?projectId=proj-123&tab=tasks&taskId=task-1')
 
   // Missing ID or unauthorized role must return null
   assert.equal(routesMod.timelineRoutes.surveyPlan(pmCtx, ''), null)

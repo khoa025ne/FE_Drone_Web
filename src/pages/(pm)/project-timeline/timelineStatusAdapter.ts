@@ -143,8 +143,9 @@ function sumMetricByStatuses(summary: Summary | null | undefined, code: string, 
   if (!summary) return { total: 0, available: false }
   const rows = summary.metrics.filter((m) => m.code === code)
   if (!rows.length) return { total: 0, available: false }
-  const anyAvailable = rows.some((m) => m.availability === 'AVAILABLE' || m.availability === 'PARTIAL')
-  if (!anyAvailable) return { total: 0, available: false }
+  if (rows.some(row => row.availability !== 'AVAILABLE' || row.value == null || !Number.isFinite(row.value))) {
+    return { total: 0, available: false }
+  }
   let total = 0
   for (const row of rows) {
     if (row.value === null || !Number.isFinite(row.value)) continue
@@ -264,6 +265,8 @@ export function deriveTimelineStages(input: TimelineAggregationInput): TimelineS
       analysisStatus = 'unknown'
     } else if (openCases.total > 0 || pendingDefects.total > 0 || submittedTasks.total > 0) {
       analysisStatus = 'in_progress'
+    } else if (!allCases.available || !allDefects.available) {
+      analysisStatus = 'unknown'
     } else if (allCases.total > 0 || allDefects.total > 0) {
       analysisStatus = 'completed'
     } else {

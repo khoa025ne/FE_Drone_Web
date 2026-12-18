@@ -144,7 +144,7 @@ export const timelineRoutes = {
   fieldTaskDetail(ctx: TimelineRouteContext, taskId?: string | null): string | null {
     const base = roleBasePath(ctx.role)
     if (!base || !ctx.projectId || !taskId) return null
-    return buildQuery(`${base}/field-tasks`, { projectId: ctx.projectId, taskId })
+    return buildQuery(`${base}/field-tasks`, { projectId: ctx.projectId, tab: 'tasks', taskId })
   },
 
   repairPackageList(ctx: TimelineRouteContext): string | null {
@@ -176,7 +176,7 @@ export const timelineRoutes = {
 
   acceptanceBatch(ctx: TimelineRouteContext, batchId?: string | null): string | null {
     const base = roleBasePath(ctx.role)
-    if (!base || !batchId) return null
-    return `${base}/acceptance/${encodeURIComponent(batchId)}`
+    if (!base || !ctx.projectId || !batchId) return null
+    return buildQuery(`${base}/acceptance/${encodeURIComponent(batchId)}`, { projectId: ctx.projectId })
   },
 }

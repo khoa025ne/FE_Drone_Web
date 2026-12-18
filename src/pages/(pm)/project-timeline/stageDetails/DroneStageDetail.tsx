@@ -147,7 +147,7 @@ const ExpandedTaskBody: React.FC<ExpandedTaskBodyProps> = ({
       {/* Section 15: Only show event history if real events exist */}
       {!auditLoading && relatedEvents.length > 0 && (
         <div className="pt-1 border-t border-[var(--border-subtle)]">
-          <TimelineEventHistory events={relatedEvents} />
+          <TimelineEventHistory events={relatedEvents} context={ctx} />
         </div>
       )}
     </div>
