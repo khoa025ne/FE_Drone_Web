@@ -1,6 +1,35 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
+  "headers": [
+    {
+      "source": "/api/v1/cases/:caseId/routing",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-transform"
+        }
+      ]
+    },
+    {
+      "source": "/api/v1/cases/:caseId",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-transform"
+        }
+      ]
+    },
+    {
+      "source": "/api/v1/projects/:projectId/lifecycle",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store, no-transform"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/v1/:path*",
