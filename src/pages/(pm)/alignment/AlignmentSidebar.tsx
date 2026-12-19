@@ -49,8 +49,12 @@ export interface AlignmentSidebarProps {
   surveyWidthError?: string
   onUpdateSurveyWidth?: (value: string) => void
   widthResetKey?: string
-  stationOriginMeters: number
+  stationOriginMeters: number | null
   widthEdit?: ReturnType<typeof useInteractiveWidthEdit>
+  widthLoading?: boolean
+  widthError?: string
+  widthLockReason?: string
+  onRetryWidth?: () => void
 }
 
 export const AlignmentSidebar: React.FC<AlignmentSidebarProps> = ({
@@ -95,6 +99,10 @@ export const AlignmentSidebar: React.FC<AlignmentSidebarProps> = ({
   widthResetKey = '',
   widthEdit,
   stationOriginMeters,
+  widthLoading = false,
+  widthError = '',
+  widthLockReason = '',
+  onRetryWidth,
 }) => {
   return (
     <aside
@@ -186,6 +194,10 @@ export const AlignmentSidebar: React.FC<AlignmentSidebarProps> = ({
             widthResetKey={widthResetKey}
             widthEdit={widthEdit}
             stationOriginMeters={stationOriginMeters}
+            loading={widthLoading}
+            error={widthError}
+            lockReason={widthLockReason}
+            onRetry={onRetryWidth}
           />
         )}
 

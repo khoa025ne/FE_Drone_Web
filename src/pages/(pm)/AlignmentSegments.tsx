@@ -13,6 +13,11 @@ import { Button as ArcButton } from '@/components/arc/button/button'
 import { FormField, RgTextarea, StickyFormFooter } from '../../components/ui/FormControls'
 
 import { AlignmentHeader, alignmentControl, alignmentPrimary } from './alignment/AlignmentHeader'
+import {
+  resolveHeaderLengthState,
+  resolveStationOriginMeters,
+  resolveWidthLockReason,
+} from './alignment/alignmentDisplayHelpers'
 import { RouteSystemsRead } from './alignment/RouteSystemsRead'
 import { OperationalRoutesPanel } from './alignment/OperationalRoutesPanel'
 import { AlignmentMap } from './alignment/AlignmentMap'
@@ -114,15 +119,51 @@ const AlignmentSegmentsWorkspace: React.FC = () => {
   const contentLocked = !!geometryRead.geometry || submissionWorkflow.busy || !!submissionWorkflow.held || submitted || !!geometryRead.submission && !['CONFIRMED', 'REJECTED'].includes(geometryRead.submission.status) || geometryRead.submissionLoading || !!geometryRead.submissionError || !geometryRead.submissionReady
 
   const effectiveAlignmentStatus = submitted ? 'SUBMITTED' : alignmentStatus
-  const parsedOrigin = Number(draftWorkflow.form.origin)
-  const stationOriginMeters = Number.isFinite(parsedOrigin)
-    ? parsedOrigin
-    : (geometryRead.draft?.data.stationOriginMeters ?? geometryRead.geometry?.stationOriginMeters ?? 0)
+  const stationOriginMeters = resolveStationOriginMeters(
+    draftWorkflow.form.origin,
+    geometryRead.draft?.data.stationOriginMeters,
+    geometryRead.geometry?.stationOriginMeters,
+  )
   const parsedSurveyWidth = Number(draftWorkflow.form.surveyWidth)
   const surveyWidthMeters =
     Number.isFinite(parsedSurveyWidth) && parsedSurveyWidth > 0
       ? parsedSurveyWidth
       : (geometryRead.draft?.data.surveyWidthMeters ?? geometryRead.geometry?.surveyWidthMeters ?? null)
+  const alignmentLoading =
+    geometryRead.loading ||
+    geometryRead.contextLoading ||
+    geometryRead.submissionLoading ||
+    geometryRead.geometryLoading ||
+    geometryRead.draftLoading
+  const alignmentPrimaryError =
+    geometryRead.geometryError ||
+    geometryRead.draftError ||
+    geometryRead.submissionError ||
+    geometryRead.contextError ||
+    geometryRead.error ||
+    ''
+  const headerLengthState = resolveHeaderLengthState({
+    loading: alignmentLoading,
+    error: alignmentPrimaryError,
+    displayTotalKm: totalProjectLengthKm,
+    hasCenterline: currentCoords.length >= 2,
+    geometry: geometryRead.geometry,
+    draft: geometryRead.draft?.data,
+    alignmentStatus: effectiveAlignmentStatus,
+  })
+  const widthLockReason = resolveWidthLockReason({
+    isSupervisor,
+    isMainline,
+    loading: alignmentLoading,
+    error: alignmentPrimaryError,
+    contentLocked,
+    alignmentStatus: effectiveAlignmentStatus,
+    hasCenterline: currentCoords.length >= 2,
+    importedLengthKm,
+    busy: draftWorkflow.busy,
+    pending: !!draftWorkflow.pending,
+    conflict: draftWorkflow.conflict,
+  })
 
   const canEditWidth =
     !isSupervisor &&
@@ -138,11 +179,12 @@ const AlignmentSegmentsWorkspace: React.FC = () => {
   const handleApplyInteractiveWidthProfile = (intervals: WidthInterval[], formattedText: string) => {
     if (!canEditWidth) return
     draftWorkflow.setForm((old) => ({ ...old, widths: formattedText }))
+    const originForSegments = stationOriginMeters ?? 0
     const nextSegments = intervals.map((interval, idx) => ({
       id: `width-interval-${idx}-${interval.fromOffsetMeters}-${interval.toOffsetMeters}`,
       code: `Khoảng bề rộng ${idx + 1}`,
-      startKm: (stationOriginMeters + interval.fromOffsetMeters) / 1000,
-      endKm: (stationOriginMeters + interval.toOffsetMeters) / 1000,
+      startKm: (originForSegments + interval.fromOffsetMeters) / 1000,
+      endKm: (originForSegments + interval.toOffsetMeters) / 1000,
       lengthKm: (interval.toOffsetMeters - interval.fromOffsetMeters) / 1000,
       fromOffsetMeters: interval.fromOffsetMeters,
       toOffsetMeters: interval.toOffsetMeters,
@@ -167,7 +209,7 @@ const AlignmentSegmentsWorkspace: React.FC = () => {
     canEditWidth,
     coords: currentCoords,
     kmPoints: currentKmPoints,
-    stationOriginMeters,
+    stationOriginMeters: stationOriginMeters ?? 0,
     totalLengthMeters: importedLengthKm * 1000,
     surveyWidthMeters,
     currentWidthsText: draftWorkflow.form.widths,
@@ -427,7 +469,8 @@ const AlignmentSegmentsWorkspace: React.FC = () => {
         alignmentActions={alignmentActions}
         segmentActions={segmentActions}
         recoveryActions={recoveryActions}
-        loading={geometryRead.loading || geometryRead.draftLoading || geometryRead.geometryLoading}
+        loading={alignmentLoading}
+        lengthState={headerLengthState}
         submitBlocker={showSubmitBlocker ? { id: submitBlockerId, message: submitBlocker } : undefined}
         notices={[
           geometryRead.contextError,
@@ -572,6 +615,10 @@ const AlignmentSegmentsWorkspace: React.FC = () => {
           widthResetKey={`${selectedProjectId}:${geometryRead.draftId}:${geometryRead.versionReference}:${discardCounter}`}
           widthEdit={widthEdit}
           stationOriginMeters={stationOriginMeters}
+          widthLoading={alignmentLoading}
+          widthError={alignmentPrimaryError}
+          widthLockReason={widthLockReason}
+          onRetryWidth={() => { geometryRead.retry(); segmentWorkflow.reload() }}
         />}
       </section>
       <OperationalRoutesPanel projectId={selectedProjectId} basePath={basePath} />

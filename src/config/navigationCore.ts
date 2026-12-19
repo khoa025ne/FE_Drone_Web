@@ -177,13 +177,29 @@ export const PM_NAV_GROUPS: NavGroupCore[] = [
     iconId: 'surveys',
     items: [
       {
+        id: 'pm-surveys-calendar',
+        label: 'Lịch bay Drone',
+        path: '/pm/surveys?flightSource=records',
+        iconId: 'surveys',
+        keywords: ['lich bay', 'khao sat', 'drone', 'calendar'],
+        description: 'Lịch khảo sát Drone theo tuần, tháng & kế hoạch định kỳ',
+      },
+      {
         id: 'pm-surveys',
-        label: 'Đợt bay Drone',
-        path: '/pm/surveys',
+        label: 'Quản lý đợt bay',
+        path: '/pm/surveys?flightSource=missions',
         matchPrefixes: ['/pm/surveys', '/pm/drone-mission', '/pm/defects'],
         iconId: 'surveys',
-        keywords: ['khao sat', 'drone', 'bay', 'nhiem vu', 'ai'],
-        description: 'Lịch bay Drone & thẩm định kết quả AI',
+        keywords: ['khao sat', 'drone', 'bay', 'nhiem vu', 'dot bay'],
+        description: 'Danh sách đợt bay Drone, hạn nộp & tiến độ Operator',
+      },
+      {
+        id: 'pm-drone-ai-results',
+        label: 'Kết quả AI phát hiện',
+        path: '/pm/surveys?flightSource=ai-results',
+        iconId: 'research',
+        keywords: ['ai', 'ket qua ai', 'phat hien', 'drone', 'review'],
+        description: 'Truy cập trực tiếp kết quả AI phát hiện theo từng đợt bay',
       },
       {
         id: 'pm-ai-inbox',

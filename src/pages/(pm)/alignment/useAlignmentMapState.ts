@@ -164,15 +164,16 @@ export function useAlignmentMapState({
       const lng = parseFloat(e.lngLat.lng.toFixed(6))
       const lat = parseFloat(e.lngLat.lat.toFixed(6))
 
-      // Tính mốc lý trình chính xác tuyệt đối dựa trên hình chiếu vuông góc lên tim tuyến hiện tại
-      let stationStr = 'Km 0+000'
+      // Tính mốc lý trình chính xác dựa trên hình chiếu vuông góc lên tim tuyến hiện tại; không mặc định Km 0+000 khi chưa có căn cứ.
+      let stationStr = 'Chưa xác định'
       if (coordsRef.current.length >= 2 && kmPointsRef.current.length >= coordsRef.current.length) {
         const stRes = calculateStationFromCoordinate([lng, lat], coordsRef.current, kmPointsRef.current)
         stationStr = stRes.stationText
-      } else if (kmPointsRef.current.length > 0) {
+      } else if (kmPointsRef.current.length > 0 && Number.isFinite(kmPointsRef.current[0])) {
         const kmBase = kmPointsRef.current[0]
         const kmInt = Math.floor(kmBase)
-        stationStr = `Km ${kmInt}+000`
+        const meters = Math.round((kmBase - kmInt) * 1000)
+        stationStr = `Km ${kmInt}+${String(meters).padStart(3, '0')}`
       }
 
       setCursorPos({
@@ -183,69 +184,9 @@ export function useAlignmentMapState({
       })
     })
 
-    // Handler click trên bản đồ
+    // Handler click trên bản đồ (point-picking disabled; ruler and segment selection remain active)
     map.on('click', (e: maplibregl.MapMouseEvent) => {
-      // 1. Chế độ Chấm điểm tọa độ tim tuyến (Map Coordinate Picker)
-      if (isPickingRef.current) {
-        const newPt: [number, number] = [
-          parseFloat(e.lngLat.lng.toFixed(6)),
-          parseFloat(e.lngLat.lat.toFixed(6))
-        ]
-        pickedCoordsRef.current = [...pickedCoordsRef.current, newPt]
-        const next = [...pickedCoordsRef.current]
-        setPickedCoords(next)
-
-        // Cắm ngay HTML Marker hiển thị tức thì trên canvas
-        const el = document.createElement('div')
-        el.className = 'flex items-center justify-center cursor-pointer pointer-events-none'
-        el.innerHTML = `
-          <div style="background-color: #EF4444; border: 2.5px solid #FFFFFF; box-shadow: 0 2px 10px rgba(239,68,68,0.85);" 
-               class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] text-white font-bold animate-pulse">
-            ${next.length}
-          </div>
-        `
-        const newMarker = new maplibregl.Marker({ element: el })
-          .setLngLat(newPt)
-          .addTo(map)
-        pickingMarkersRef.current.push(newMarker)
-
-        // Tự động nhận diện điểm rẽ chuẩn xác từ mốc điểm đầu tiên
-        let branchStationInfo: { km: number; stationText: string; distanceMeters: number } | null = null
-        if (next.length >= 1 && coordsRef.current.length >= 2) {
-          branchStationInfo = calculateStationFromCoordinate(next[0], coordsRef.current, kmPointsRef.current)
-          setDetectedDivergeStation(branchStationInfo)
-        }
-
-        // Đồng bộ source pick-coords-source ngay lập tức
-        const src = map.getSource('pick-coords-source') as maplibregl.GeoJSONSource
-        if (src) {
-          const features: any[] = []
-          if (next.length >= 2) {
-            features.push({
-              type: 'Feature',
-              properties: { kind: 'line' },
-              geometry: { type: 'LineString', coordinates: next }
-            })
-          }
-          next.forEach((p, idx) => {
-            features.push({
-              type: 'Feature',
-              properties: { kind: 'point', order: idx + 1 },
-              geometry: { type: 'Point', coordinates: p }
-            })
-          })
-          src.setData({ type: 'FeatureCollection', features })
-        }
-        map.triggerRepaint()
-
-        const lenKm = calculateCoordsLengthKm(next)
-        const lenText = lenKm >= 1 ? `${lenKm.toFixed(2)} km` : `${Math.round(lenKm * 1000)} m`
-        const divergeText = branchStationInfo ? ` • Rẽ tại ${branchStationInfo.stationText} (${branchStationInfo.distanceMeters}m)` : ''
-        showToast(`Đã chấm điểm #${next.length} [${newPt.join(', ')}] • Dài: ${lenText}${divergeText}`)
-        return
-      }
-
-      // 2. Chế độ thước đo cự ly (Ruler)
+      // 1. Chế độ thước đo cự ly (Ruler)
       if (rulerActive) {
         setRulerPoints((prev) => {
           const next = [...prev, [e.lngLat.lng, e.lngLat.lat] as [number, number]]

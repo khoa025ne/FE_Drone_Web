@@ -11,6 +11,7 @@ import { useRecordProject } from '../../../components/layout/OfficeProject'
 import { useAuthStore } from '../../../store/authStore'
 import { RoleCode } from '../../../types/enums'
 import { formatMissionTimestamp, missionDueRefreshDelay, missionStateLabels, operationalMissionLink } from '../drone-review/missionOperations'
+import { DroneWorkspaceTabs } from './DroneWorkspaceTabs'
 
 const inputClass = 'min-h-10 min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 text-[var(--foreground)]'
 
@@ -59,8 +60,8 @@ export function OperationalMissionList() {
   const createParams = new URLSearchParams({ flightSource: 'missions' })
   if (allowed) { legacyParams.set('projectId', projectId); createParams.set('projectId', projectId) }
   return <div className="min-w-0 space-y-4 pb-8">
-    <PageHeader title="Chuyến bay khảo sát" actions={<>
-      <Link className="rg-btn" to={'/pm/surveys?' + legacyParams}>Hồ sơ khảo sát</Link>
+    <DroneWorkspaceTabs active="missions" />
+    <PageHeader title="Quản lý đợt bay Drone" actions={<>
       <Link className="rg-btn [background:var(--cta-bg)] text-[var(--cta-fg)] hover:[background:var(--cta-hover-bg)]"
         to={'/pm/surveys/create?' + createParams}>Giao chuyến bay</Link>
     </>} filters={catalog.isSuccess && catalog.data.length > 0 ? <div className="grid gap-3 md:grid-cols-2">
@@ -76,28 +77,57 @@ export function OperationalMissionList() {
       : list.isError && !list.isFetchNextPageError ? <ErrorState message={aiApiErrorText(list.error)} onRetry={() => { void list.refetch() }} />
       : <>
         {items.size === 0 && <EmptyState title={search ? 'Không tìm thấy chuyến phù hợp' : 'Chưa có chuyến bay'} />}
-        {items.size > 0 && <ul className="space-y-2">
-          {Array.from(items.values(), mission => <li key={mission.missionId} className="rg-holo-card rounded-xl p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <Link className="font-semibold text-[var(--accent-ink)] underline underline-offset-2" to={operationalMissionLink(projectId, mission.missionId)}>
-                  {mission.missionCode || 'Chuyến ' + mission.missionId.slice(0, 8).toUpperCase()}
-                </Link>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">{mission.operatorName || 'Chưa có tên Operator'} · {mission.droneName || 'Chưa có tên Drone'}</p>
-              </div>
-              <div className="flex flex-wrap gap-2 text-sm">
-                <span className="shrink-0 whitespace-nowrap">{missionStateLabels[mission.state ?? ''] || 'Chưa rõ trạng thái'}</span>
-                {mission.needsSupplement && <span className="shrink-0 whitespace-nowrap text-[var(--warning)]">Cần bổ sung</span>}
-                {mission.isLate != null && <span className="shrink-0 whitespace-nowrap">{mission.isLate ? (mission.firstSubmittedAt ? 'Nộp trễ' : 'Quá hạn') : (mission.firstSubmittedAt ? 'Nộp đúng hạn' : 'Trong hạn')}</span>}
-              </div>
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm lg:grid-cols-4">
-              {([['Đã giao', mission.assignedAt], ['Hạn nộp', mission.dueAt], ['Đã nhận', mission.acceptedAt], ['Nộp đủ lần đầu', mission.firstSubmittedAt]] as const)
-                .map(([label, value]) => <div key={label}><dt className="text-[var(--text-secondary)]">{label}</dt>
-                  <dd className="tabular-nums">{formatMissionTimestamp(value) ?? 'Chưa có dữ liệu'}</dd></div>)}
-            </dl>
-          </li>)}
-        </ul>}
+        {items.size > 0 && <div className="rg-holo-card overflow-x-auto rounded-xl">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b-2 border-[var(--accent-border)] [background:var(--table-head)] text-[11px] font-bold uppercase tracking-wider text-[var(--table-head-text)]">
+                <th className="px-3.5 py-2.5">Mã đợt bay</th>
+                <th className="px-3.5 py-2.5">Operator / Drone</th>
+                <th className="px-3.5 py-2.5">Trạng thái &amp; Tiến độ</th>
+                <th className="px-3.5 py-2.5">Đã giao / Hạn nộp</th>
+                <th className="px-3.5 py-2.5">Nộp đủ lần đầu</th>
+                <th className="px-3.5 py-2.5 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--row-border)]">
+              {Array.from(items.values(), mission => <tr key={mission.missionId} className="odd:bg-transparent even:bg-[var(--surface-subtle)]/35 hover:bg-[var(--row-hover)] transition-colors">
+                <td className="px-3.5 py-3 font-mono text-xs font-bold whitespace-nowrap">
+                  <Link className="text-[var(--accent-ink)] hover:underline underline-offset-2" to={operationalMissionLink(projectId, mission.missionId)}>
+                    {mission.missionCode || 'Chuyến ' + mission.missionId.slice(0, 8).toUpperCase()}
+                  </Link>
+                </td>
+                <td className="px-3.5 py-3 text-xs text-[var(--text-secondary)]">
+                  <div className="font-medium text-[var(--foreground)]">{mission.operatorName || 'Chưa có tên Operator'}</div>
+                  <div>{mission.droneName || 'Chưa có tên Drone'}</div>
+                </td>
+                <td className="px-3.5 py-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--foreground)] whitespace-nowrap shrink-0">
+                      {missionStateLabels[mission.state ?? ''] || 'Chưa rõ trạng thái'}
+                    </span>
+                    {mission.needsSupplement && <span className="inline-flex items-center rounded-full border border-[var(--warning-border)] bg-[var(--warning-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warning)] whitespace-nowrap shrink-0">Cần bổ sung</span>}
+                    {mission.isLate != null && <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0 ${mission.isLate ? 'rg-badge-danger' : 'rg-badge-success'}`}>
+                      {mission.isLate ? (mission.firstSubmittedAt ? 'Nộp trễ' : 'Quá hạn') : (mission.firstSubmittedAt ? 'Đúng hạn' : 'Trong hạn')}
+                    </span>}
+                  </div>
+                </td>
+                <td className="px-3.5 py-3 font-mono text-xs tabular-nums text-[var(--text-secondary)] whitespace-nowrap">
+                  <div>{formatMissionTimestamp(mission.assignedAt) ?? 'Chưa có dữ liệu'}</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">Hạn: {formatMissionTimestamp(mission.dueAt) ?? '—'}</div>
+                </td>
+                <td className="px-3.5 py-3 font-mono text-xs tabular-nums text-[var(--text-secondary)] whitespace-nowrap">
+                  {formatMissionTimestamp(mission.firstSubmittedAt) ?? 'Chưa nộp đủ'}
+                </td>
+                <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                  <Link className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 py-1 text-xs font-semibold text-[var(--foreground)] hover:border-[var(--accent)] whitespace-nowrap shrink-0"
+                    to={operationalMissionLink(projectId, mission.missionId)}>
+                    Chi tiết &amp; AI
+                  </Link>
+                </td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>}
         {list.isFetchNextPageError && <p role="alert">{aiApiErrorText(list.error)}</p>}
         {(list.hasNextPage || list.isFetchNextPageError) && <button type="button" className="rg-btn" disabled={list.isFetching}
           onClick={() => { void list.fetchNextPage() }}>{list.isFetchingNextPage ? 'Đang tải…' : list.isFetchNextPageError ? 'Thử lại' : 'Tải thêm chuyến'}</button>}

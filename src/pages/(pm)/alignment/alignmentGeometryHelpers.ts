@@ -129,11 +129,14 @@ export function calculateStationFromCoordinate(
   coords: [number, number][],
   kmPoints: number[]
 ): { km: number; stationText: string; distanceMeters: number } {
-  if (!coords || coords.length === 0 || !kmPoints || kmPoints.length === 0) {
-    return { km: 0, stationText: 'Km 0+000', distanceMeters: 0 }
+  if (!coords || coords.length === 0 || !kmPoints || kmPoints.length === 0 || (coords.length >= 2 && kmPoints.length < coords.length)) {
+    return { km: Number.NaN, stationText: 'Chưa xác định', distanceMeters: Number.NaN }
   }
   if (coords.length === 1) {
-    const km = kmPoints[0] || 0
+    const km = kmPoints[0]
+    if (!Number.isFinite(km)) {
+      return { km: Number.NaN, stationText: 'Chưa xác định', distanceMeters: Number.NaN }
+    }
     const kmInt = Math.floor(km)
     const m = Math.round((km - kmInt) * 1000)
     return { km, stationText: `Km ${kmInt}+${String(m).padStart(3, '0')}`, distanceMeters: 0 }

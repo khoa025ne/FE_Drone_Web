@@ -3,6 +3,7 @@ import { Lock, Send, Trash2, Upload, Verified } from 'lucide-react'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { AppDialog } from '../../../components/ui/OverlayKit'
 import { displayRouteDistance } from '../../../utils/projectDistanceDisplay'
+import type { HeaderLengthState } from './alignmentDisplayHelpers'
 
 const controlSize =
   'inline-flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer'
@@ -19,6 +20,7 @@ export interface AlignmentHeaderProps {
   submitBlocker?: { id: string; message: string }
   serverDraftStatus?: string | null
   loading?: boolean
+  lengthState?: HeaderLengthState
   commandBusy?: boolean
   saveDisabledReason?: string
   confirmDisabledReason?: string
@@ -42,10 +44,11 @@ export const AlignmentHeader: React.FC<AlignmentHeaderProps> = ({
   alignmentActions,
   segmentActions,
   recoveryActions,
-  notices: _notices = [],
+  notices = [],
   submitBlocker,
   serverDraftStatus,
-  loading: _loading = false,
+  loading = false,
+  lengthState,
   commandBusy = false,
   saveDisabledReason = '',
   confirmDisabledReason = 'Chưa đọc điều kiện xác nhận.',
@@ -69,6 +72,16 @@ export const AlignmentHeader: React.FC<AlignmentHeaderProps> = ({
     totalProjectLengthKm !== undefined ? totalProjectLengthKm : importedLengthKm
   const showMainlineLength =
     displayRouteDistance(displayTotalKm) !== displayRouteDistance(importedLengthKm)
+  const visibleNotices = Array.from(
+    new Set(
+      notices
+        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        .map((n) => n.trim()),
+    ),
+  )
+  const resolvedLengthKind = lengthState?.kind ?? (displayTotalKm > 0 ? 'VALID' : loading ? 'LOADING' : 'NO_RECORD')
+  const resolvedSourceLabel = lengthState?.sourceLabel || ''
+  const resolvedLengthMessage = lengthState?.message || (loading ? 'Đang tải hình học tuyến…' : 'Chưa có dữ liệu chiều dài')
 
   return (
     <section className="rg-holo-surface px-3 py-2 flex flex-col gap-1.5">
@@ -79,7 +92,11 @@ export const AlignmentHeader: React.FC<AlignmentHeaderProps> = ({
             Quản lý hình học tuyến &amp; phân đoạn
           </h1>
 
-          {!serverDraftStatus &&
+          {loading && !serverDraftStatus && alignmentStatus !== 'CONFIRMED' && displayTotalKm <= 0 ? (
+            <span className="inline-flex items-center gap-1.5 rg-badge-neutral px-2.5 py-0.5 rounded-full border font-semibold text-[11px]">
+              Đang tải hồ sơ…
+            </span>
+          ) : !serverDraftStatus &&
           alignmentStatus !== 'CONFIRMED' &&
           displayTotalKm <= 0 &&
           (!currentCoords || currentCoords.length === 0) ? (
@@ -127,6 +144,11 @@ export const AlignmentHeader: React.FC<AlignmentHeaderProps> = ({
               <span className="text-xs font-mono font-bold text-[var(--accent-ink)] bg-[var(--accent-subtle)] border border-[var(--accent-border)] px-2.5 py-1 rounded-lg">
                 Tổng chiều dài {displayRouteDistance(displayTotalKm)}
               </span>
+              {resolvedSourceLabel && (
+                <span className="text-[11px] font-semibold text-[var(--text-secondary)] bg-[var(--surface-subtle)] border border-[var(--border)] px-2 py-0.5 rounded-md">
+                  Nguồn: {resolvedSourceLabel}
+                </span>
+              )}
               {showMainlineLength && (
                 <span className="text-xs font-mono text-[var(--text-secondary)] bg-[var(--surface-subtle)] border border-[var(--border)] px-2.5 py-1 rounded-lg">
                   Trục chính: {displayRouteDistance(importedLengthKm)}
@@ -134,9 +156,17 @@ export const AlignmentHeader: React.FC<AlignmentHeaderProps> = ({
                 </span>
               )}
             </div>
+          ) : resolvedLengthKind === 'LOADING' ? (
+            <span className="text-xs font-semibold rg-badge-neutral border px-2.5 py-1 rounded-lg">
+              {resolvedLengthMessage}
+            </span>
+          ) : resolvedLengthKind === 'LEGACY_MISSING_METADATA' || resolvedLengthKind === 'DRAFT_NO_PREVIEW' ? (
+            <span className="text-xs font-semibold rg-badge-warning border px-2.5 py-1 rounded-lg" title={resolvedLengthMessage}>
+              {resolvedSourceLabel ? `${resolvedSourceLabel}: ` : ''}{resolvedLengthMessage}
+            </span>
           ) : (
-            <span className="text-xs font-semibold rg-badge-danger border px-2.5 py-1 rounded-lg">
-              Chưa có dữ liệu chiều dài
+            <span className="text-xs font-semibold rg-badge-danger border px-2.5 py-1 rounded-lg" title={resolvedLengthMessage}>
+              {resolvedLengthKind === 'ERROR' ? 'Lỗi tải hình học tuyến' : resolvedLengthMessage}
             </span>
           )}
         </div>
@@ -228,9 +258,21 @@ export const AlignmentHeader: React.FC<AlignmentHeaderProps> = ({
       </div>
 
       {submitBlocker && (
-        <span id={submitBlocker.id} className="sr-only">
-          {submitBlocker.message}
-        </span>
+        <p id={submitBlocker.id} role="status" className="text-xs text-[var(--warning-ink,var(--text-secondary))] border-t border-[var(--border-subtle)] pt-1.5">
+          Lý do chưa thể trình: {submitBlocker.message}
+        </p>
+      )}
+      {!isSupervisor && !onOpenImportModal && !['SUBMITTED', 'PENDING_APPROVAL', 'CONFIRMED'].includes(alignmentStatus) && saveBlocker && saveBlocker !== submitBlocker?.message && (
+        <p role="status" className="text-xs text-[var(--text-secondary)]">
+          Lý do chưa thể lưu: {saveBlocker}
+        </p>
+      )}
+      {visibleNotices.length > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--border-subtle)] pt-1.5 text-xs text-[var(--text-secondary)]">
+          {visibleNotices.slice(0, 3).map((notice) => (
+            <span key={notice}>{notice}</span>
+          ))}
+        </div>
       )}
       <AppDialog open={discardOpen && !!onDiscardImport} onOpenChange={setDiscardOpen} title="Bỏ thay đổi tim tuyến?" size="sm"
         footer={<>

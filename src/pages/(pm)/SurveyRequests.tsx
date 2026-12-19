@@ -8,6 +8,7 @@ import { RoleCode } from '../../types/enums'
 import { type SurveyMissionItem as SurveyMission } from '../../api/services'
 import { surveyPlanningService, type SurveyRecord, type SurveyPresentation } from '../../api/services/surveyPlanningService'
 import { SurveyHeader } from './surveys/SurveyHeader'
+import { DroneWorkspaceTabs } from './surveys/DroneWorkspaceTabs'
 import { SurveyTable } from './surveys/SurveyTable'
 import { DroneSimulatorModal } from './surveys/DroneSimulatorModal'
 import { useDroneSimulator } from './surveys/useDroneSimulator'
@@ -25,12 +26,16 @@ import { useRecordProject } from '../../components/layout/OfficeProject'
 
 const emptyMissions: SurveyMission[] = []
 const OperationalMissionList = lazy(() => import('./surveys/OperationalMissionList').then(module => ({ default: module.OperationalMissionList })))
+const DroneAiResultsWorkspace = lazy(() => import('./surveys/DroneAiResultsWorkspace').then(module => ({ default: module.DroneAiResultsWorkspace })))
 
 export const SurveyRequests: React.FC = () => {
   const [params] = useSearchParams()
   const role = useAuthStore(state => state.user?.role)
   const explicitSource = params.get('flightSource')
   const records = ['surveyRecordId', 'highlightCode', 'flightView', 'flightFilter', 'flightProject', 'flightSearch', 'flightDate'].some(key => params.has(key))
+  if (role === RoleCode.PROJECT_MANAGER && explicitSource === 'ai-results') {
+    return <Suspense fallback={<SkeletonLayout variant="grid" />}><DroneAiResultsWorkspace /></Suspense>
+  }
   if (role === RoleCode.PROJECT_MANAGER && (explicitSource === 'missions' || (explicitSource !== 'records' && !records))) {
     return <Suspense fallback={<SkeletonLayout variant="grid" />}><OperationalMissionList /></Suspense>
   }
@@ -282,6 +287,7 @@ const SurveyRequestsContent: React.FC = () => {
         detailPanel || <p role="status" className="rg-empty">Đang đọc chi tiết khảo sát…</p>
       )}
       <div hidden={!!selectedRecord && !!selectedMission && !readError} className="space-y-6">
+        {isPM && <DroneWorkspaceTabs active="records" />}
         {/* 1. Header & Quick Actions */}
         <SurveyHeader
           basePath={basePath}

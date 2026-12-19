@@ -19,6 +19,7 @@ import { useAlignmentImportState } from './useAlignmentImportState'
 import { sameCoordinateDraftContent, restoreCoordinateDraft, type CoordinateDraftSource } from './roadGuardDraftImportHelpers'
 import { previewCenterlineCoordinates } from './alignmentImportHelpers'
 import { confirmedGeometryDisplay } from './confirmedGeometryDisplay'
+import { computeEngineeringLineLengthMeters } from './alignmentDisplayHelpers'
 import { fitServerCoordinates } from './alignmentSelection'
 import { hasMapBaseStyle } from '../../../utils/maplibre'
 import { useSegmentSetWorkflow } from './useSegmentSetWorkflow'
@@ -72,6 +73,7 @@ export function useAlignmentState() {
   const branchGeneration = useRef(0), branchVersion = branchGeneration.current
   const editorDraft = useRef('')
   const nativePreviewGeneration = useRef(0)
+  const nativePreviewScope = useRef('')
   const confirmedGeometryScope = useRef('')
   const lastFocusedRoute = useRef('')
   const [fileDraft, setFileDraft] = useState<CoordinateDraftSource | null>(null)
@@ -107,12 +109,10 @@ export function useAlignmentState() {
     if (
       draftStatus === 'SUBMITTED' ||
       geometryRead.submission?.status === 'SUBMITTED' ||
-      geometryRead.draftLoading ||
-      geometryRead.contextLoading ||
-      geometryRead.submissionLoading
-    ) return // Giữ nguyên tim tuyến/bản xem trước khi đang tải lại hoặc hồ sơ ở trạng thái SUBMITTED.
+      (!geometry && (geometryRead.draftLoading || geometryRead.contextLoading || geometryRead.submissionLoading))
+    ) return // Giữ nguyên tim tuyến/bản xem trước khi đang tải lại hoặc hồ sơ ở trạng thái SUBMITTED; không chặn hydrate geometry đã đọc xong.
     if (!geometry) {
-      if (!filePreviewCoords || filePreviewCoords.length < 2) {
+      if ((!filePreviewCoords || filePreviewCoords.length < 2) && nativePreviewScope.current !== scopeKey) {
         setCurrentCoords([]); setCurrentKmPoints([]); setImportedLengthKm(0)
       }
       return
@@ -122,12 +122,15 @@ export function useAlignmentState() {
       const restored = confirmedGeometryDisplay(geometry)
       setImportedLengthKm(restored.lengthKm); setCurrentCoords(restored.coordinates); setCurrentKmPoints(restored.kmPoints)
       const scope = `${selectedProjectId}:${geometry.roadSectionId}:${geometry.routeVersionId}:${JSON.stringify(geometry.widthProfile || [])}`
-      if (!localDraftDirty && confirmedGeometryScope.current !== scope && Array.isArray(geometry.widthProfile) && Number.isFinite(geometry.stationOriginMeters)) {
+      if (!localDraftDirty && confirmedGeometryScope.current !== scope && Array.isArray(geometry.widthProfile)) {
         confirmedGeometryScope.current = scope
+        const originForSort = Number.isFinite(geometry.stationOriginMeters) ? geometry.stationOriginMeters! : 0
         segmentsState.setSegments(geometry.widthProfile.map((width, index) => ({
           id: `confirmed-width-${scope}-${index}`, code: `Khoảng bề rộng ${index + 1}`,
-          startKm: (geometry.stationOriginMeters! + width.fromOffsetMeters) / 1000,
-          endKm: (geometry.stationOriginMeters! + width.toOffsetMeters) / 1000,
+          startKm: (originForSort + width.fromOffsetMeters) / 1000,
+          endKm: (originForSort + width.toOffsetMeters) / 1000,
+          fromOffsetMeters: width.fromOffsetMeters,
+          toOffsetMeters: width.toOffsetMeters,
           lengthKm: (width.toOffsetMeters - width.fromOffsetMeters) / 1000, roadWidthM: width.widthMeters,
           laneCount: Number.NaN, surfaceMaterial: '', status: 'VALID', statusText: geometry.approvedAt && geometry.approvedBy ? 'HÌNH HỌC ĐÃ XÁC NHẬN' : 'HÌNH HỌC SERVER — CHƯA ĐỦ XÁC NHẬN', color: '#F97316'
         })))
@@ -425,6 +428,7 @@ export function useAlignmentState() {
           throw new Error('Bản nháp chưa có tim tuyến hợp lệ để hiển thị.')
         }
         const coordinates = previewCenterlineCoordinates(line.coordinates, 4326)
+        nativePreviewScope.current = scopeKey
         setCurrentCoords(coordinates)
         setCurrentKmPoints([])
         setImportedLengthKm(preview.lengthMeters / 1000)
@@ -500,13 +504,16 @@ export function useAlignmentState() {
     }
   }, [filePreviewCoords, scopeKey, editorScope])
 
-  // Reset this hook before children can render the new draft with the previous draft's edits.
-  if (editorScope !== scopeKey) {
+  // Reset editor state cleanly inside useEffect (never mutating sibling stores/hooks during render).
+  useEffect(() => {
+    if (editorScope === scopeKey) return
+    const prevScope = editorScope
     setEditorScope(scopeKey)
     editorDraft.current = ''
     confirmedGeometryScope.current = ''
+    nativePreviewScope.current = ''
     // Opening the draft just saved changes the URL, while the editor still owns the same input.
-    const openingSavedDraft = editorScope.startsWith(editorOwner) && !!draftWorkflow.awaitingDraftId &&
+    const openingSavedDraft = prevScope.startsWith(editorOwner) && !!draftWorkflow.awaitingDraftId &&
       geometryRead.draftId === draftWorkflow.awaitingDraftId && !geometryRead.versionReference
     if (!openingSavedDraft) {
       resetEditor()
@@ -517,7 +524,7 @@ export function useAlignmentState() {
       importState.setManualCoordsText('')
       setToastMessage(null)
     }
-  }
+  }, [editorScope, scopeKey, editorOwner, draftWorkflow.awaitingDraftId, geometryRead.draftId, geometryRead.versionReference])
 
   useEffect(() => {
     const context = geometryRead.context
@@ -555,7 +562,8 @@ export function useAlignmentState() {
             statusText:'HỒ SƠ ĐÃ TRÌNH',
             color:'#64748B'
           })))
-          setImportedLengthKm((source.widthProfile.at(-1)?.toOffsetMeters || 0)/1000)
+          const engineeringMeters = computeEngineeringLineLengthMeters(source.coordinates)
+          setImportedLengthKm(engineeringMeters > 0 ? engineeringMeters / 1000 : 0)
         }
         try { setFilePreviewCoords(previewCenterlineCoordinates(source.coordinates.map(point => [point.x, point.y]), source.sourceCrs)) }
         catch (error) { showToast(error instanceof Error ? error.message : 'sourceCrs: chưa hỗ trợ preview bản nháp.'); setFilePreviewCoords([]) }

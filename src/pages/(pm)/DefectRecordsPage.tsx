@@ -467,7 +467,7 @@ export const DefectRecordsPage: React.FC = () => {
                   aria-selected={activeTab === t.id}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
                     activeTab === t.id
-                      ? 'bg-[var(--cta-bg)] text-[var(--cta-fg)]'
+                      ? '[background:var(--cta-bg)] text-[var(--cta-fg)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]'
                   }`}
                   onClick={() => setActiveTab(t.id)}

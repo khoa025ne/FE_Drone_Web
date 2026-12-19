@@ -4,6 +4,7 @@ import { SegmentItem } from './types'
 import { formatQuantity } from '../../../utils/formatQuantity'
 import { displayRouteDistance } from '../../../utils/projectDistanceDisplay'
 import { stationKmLabel } from '../../../utils/proposalMapChainage'
+import { formatIntervalRangeLabel } from './alignmentDisplayHelpers'
 import { Button as ArcButton } from '@/components/arc/button/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/arc/popover/popover'
 import { AppDialog } from '../../../components/ui/OverlayKit'
@@ -31,8 +32,12 @@ export interface SidebarWidthProfileTabProps {
   surveyWidthError?: string
   onUpdateSurveyWidth?: (value: string) => void
   widthResetKey?: string
-  stationOriginMeters: number
+  stationOriginMeters: number | null
   widthEdit?: ReturnType<typeof useInteractiveWidthEdit>
+  loading?: boolean
+  error?: string
+  lockReason?: string
+  onRetry?: () => void
 }
 
 export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
@@ -52,6 +57,10 @@ export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
   widthResetKey = '',
   widthEdit,
   stationOriginMeters,
+  loading = false,
+  error = '',
+  lockReason = '',
+  onRetry,
 }) => {
   const [defaultRoadWidthInput, setDefaultRoadWidthInput] = useState<string>('')
   const [defaultWidthError, setDefaultWidthError] = useState<string>('')
@@ -68,14 +77,16 @@ export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
     typeof surveyWidthMeters === 'number' && Number.isFinite(surveyWidthMeters) && surveyWidthMeters > 0
   const canEdit = !isReadOnly && (widthEdit ? widthEdit.canEditWidth : true)
 
-  const originMeters = Number.isFinite(stationOriginMeters) ? stationOriginMeters : 0
+  const hasStationOrigin = typeof stationOriginMeters === 'number' && Number.isFinite(stationOriginMeters)
+  const originMeters = hasStationOrigin ? stationOriginMeters! : 0
   const rangeInput = (offset: number | null) => {
     if (offset === null) return ''
     return widthEdit?.unit === 'km'
       ? Number(((originMeters + offset) / 1000).toFixed(3))
       : Number(offset.toFixed(1))
   }
-  const displayStation = (offset: number | null) => offset === null ? '—' : stationKmLabel(originMeters + offset)
+  const displayStation = (offset: number | null) =>
+    offset === null ? '—' : hasStationOrigin ? stationKmLabel(originMeters + offset) : `${Math.round(offset)} m`
 
   const incompleteRange = widthEdit?.fromOffsetMeters == null || widthEdit.toOffsetMeters == null
   const equalEndpoints = !incompleteRange && Math.abs(widthEdit!.toOffsetMeters! - widthEdit!.fromOffsetMeters!) <= 1e-3
@@ -329,7 +340,11 @@ export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
               />
             ) : (
               <span className="flex h-8 items-center font-mono text-xs font-medium tabular-nums text-[var(--foreground)]">
-                {defaultRoadWidthInput ? `${formatQuantity(Number(defaultRoadWidthInput))} m` : 'Theo từng khoảng'}
+                {defaultRoadWidthInput
+                  ? `${formatQuantity(Number(defaultRoadWidthInput))} m`
+                  : activeIntervals.length > 0
+                    ? 'Theo từng khoảng'
+                    : 'Chưa khai báo khoảng bề rộng'}
               </span>
             )}
           </div>
@@ -364,6 +379,11 @@ export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
           </p>
         )}
 
+        {!canEdit && lockReason && (
+          <p role="status" data-testid="width-lock-reason" className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-1.5">
+            {lockReason}
+          </p>
+        )}
         <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2">
           <span className="text-xs text-[var(--text-secondary)]">
             {geometryConfirmed ? 'Hình học đã xác nhận' : 'Hình học chưa xác nhận'}
@@ -452,6 +472,26 @@ export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
       <section>
         <h3 className="text-sm font-semibold text-[var(--foreground)]">Các khoảng bề rộng</h3>
         <div className="mt-2 flex flex-col gap-1.5">
+        {ordered.length === 0 && (
+          <div data-testid="width-profile-empty-state" className="rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--text-secondary)] space-y-1.5">
+            {loading ? (
+              <p>Đang tải danh sách khoảng bề rộng từ máy chủ…</p>
+            ) : error ? (
+              <>
+                <p className="text-[var(--danger)] font-medium">{error}</p>
+                {onRetry && (
+                  <button type="button" onClick={onRetry} className="inline-flex h-7 items-center rounded-md border border-[var(--border)] bg-[var(--surface-raised)] px-2.5 text-xs font-semibold text-[var(--foreground)] hover:border-[var(--accent)] cursor-pointer">
+                    Thử lại
+                  </button>
+                )}
+              </>
+            ) : canEdit ? (
+              <p>Chưa khai báo khoảng bề rộng. Nhập bề rộng mặc định ở trên rồi nhấn “Áp dụng toàn tuyến” hoặc dùng công cụ chỉnh bề rộng.</p>
+            ) : (
+              <p>{lockReason || 'Chưa có dữ liệu khoảng bề rộng cho tuyến hiện tại.'}</p>
+            )}
+          </div>
+        )}
         {visibleWidths.map((seg) => {
           const idx = ordered.findIndex(item => item.id === seg.id)
           const width = seg.roadWidthM
@@ -490,7 +530,7 @@ export const SidebarWidthProfileTab: React.FC<SidebarWidthProfileTabProps> = ({
                   )}
                   <div className="min-w-0">
                     <div className="tabular-nums text-xs font-bold text-[var(--foreground)]">
-                      {stationKmLabel(Math.round(seg.startKm * 1000))} – {stationKmLabel(Math.round(seg.endKm * 1000))}
+                      {formatIntervalRangeLabel(seg.fromOffsetMeters, seg.toOffsetMeters, stationOriginMeters, seg.startKm, seg.endKm)}
                     </div>
                     <div className="text-[10px] text-[var(--text-muted)]">
                       Dài {displayRouteDistance(seg.lengthKm)}
