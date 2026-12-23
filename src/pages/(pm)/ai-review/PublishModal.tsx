@@ -1,4 +1,6 @@
 import { commonPublicationDefect, readPublicationLinks } from '../../../api/services/publicationLinks'
+import { surveyService } from '../../../api/services/surveyService'
+import { RoleCode } from '../../../types/enums'
 import React, { useState, useEffect, useRef } from 'react'
 import { caseReportService, type CaseReportDetail } from '../../../api/services/caseReportService'
 import { apiClient } from '../../../api/client'
@@ -44,6 +46,11 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   onConfirmPublishResult,
 }) => {
   const epoch = useAuthStore(state => state.authEpoch)
+  const isPM = useAuthStore(state => state.user?.role === RoleCode.PROJECT_MANAGER)
+  const [proof, setProof] = useState<string[]>([])
+  const [reason, setReason] = useState('')
+  const [verificationError, setVerificationError] = useState('')
+  const [refreshDefect, setRefreshDefect] = useState(0)
   const [reports, setReports] = useState<CaseReportDetail[]>([])
   const [recipients, setRecipients] = useState<string[]>([])
   const [error, setError] = useState(''), [loading, setLoading] = useState(false), [reload, setReload] = useState(0)
@@ -65,6 +72,9 @@ export const PublishModal: React.FC<PublishModalProps> = ({
     setRecipients(next)
     setDefectIds(defect ? [defect] : [])
     setEvidenceIds([])
+    setProof([])
+    setReason('')
+    setVerificationError('')
     if (defect !== linked) {
       setRepairProgressStatus('')
       if (Object.values(PROGRESS_DEFAULT_SUMMARIES).includes(publishPublicNote)) setPublishPublicNote('')
@@ -73,6 +83,9 @@ export const PublishModal: React.FC<PublishModalProps> = ({
 
   useEffect(() => {
     const controller = new AbortController()
+    setProof([])
+    setReason('')
+    setVerificationError('')
     setReports([]); setRecipients([]); setError(''); setBusy(false); setDefectIds([]); setLinks(new Map()); setEvidenceIds([]); setRepairProgressStatus(''); setAcceptance(undefined); setShowErrors(false)
     if (!isOpen || !targetTriageCase) return () => controller.abort()
     setLoading(true)
@@ -122,7 +135,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
       if (!signal.aborted) setError(e.message || 'Không đọc được trạng thái sửa chữa.')
     })
     return () => controller.abort()
-  }, [isOpen, targetTriageCase?.id, targetTriageCase?.project_id, linked, epoch, reload])
+  }, [isOpen, targetTriageCase?.id, targetTriageCase?.project_id, linked, epoch, reload, refreshDefect])
 
   const projectId = targetTriageCase?.project_id
   const defectStatus = defects.find(d => d.id === linked)?.status
@@ -157,6 +170,31 @@ export const PublishModal: React.FC<PublishModalProps> = ({
 
   const evidenceChoices = reports.filter(r => recipients.includes(r.reportId)).flatMap(r => [...r.originalEvidence, ...r.supplements.flatMap(x => x.evidence)].map(e => ({ reportId: r.reportId, e })))
   const validEvidence = evidenceIds.filter(id => evidenceChoices.some(c => c.e.evidenceId === id))
+  const needsVerification = !noDefectBranch && defectStatus === 'OPEN'
+  const verify = async () => {
+    const ids = proof.filter(id => evidenceChoices.some(c => c.e.evidenceId === id))
+    if (!isPM || !needsVerification || !projectId || !linked || !ids.length || !reason.trim() || busy || loading || error) return
+    setBusy(true)
+    setVerificationError('')
+    try {
+      const result = await surveyService.verifyDefect(projectId, linked, {
+        decision: 'CONFIRM', verificationMethod: 'EXISTING_EVIDENCE', evidenceIds: ids, reason: reason.trim(),
+      })
+      if (result.id !== linked || result.projectId !== projectId || result.status !== 'VERIFIED') {
+        throw new Error('Máy chủ chưa xác nhận đúng khiếm khuyết. Hãy đọc lại trạng thái.')
+      }
+      if (useAuthStore.getState().authEpoch === epoch) {
+        setDefects([])
+        setRefreshDefect(n => n + 1)
+      }
+    } catch (e: any) {
+      if (useAuthStore.getState().authEpoch === epoch) {
+        setVerificationError(e?.response?.data?.code === 'source_not_ready'
+          ? 'Chưa xác minh được. Kiểm tra ảnh gốc và liên kết của từng phản ánh với khiếm khuyết.'
+          : e?.response?.data?.message || e?.message || 'Không thể xác minh khiếm khuyết.')
+      }
+    } finally { setBusy(false) }
+  }
   const problems: Record<string, string> = {}
   if (!recipients.length) problems.recipients = 'Chọn ít nhất một Report nhận công bố.'
   if (!publishPublicNote.trim()) problems.note = 'Nhập nội dung công bố (bắt buộc).'
@@ -167,7 +205,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   }
 
   const confirm = async () => {
-    if (busy || loading || error || checking || acceptance?.error) return
+    if (needsVerification || busy || loading || error || checking || acceptance?.error) return
     if (Object.keys(problems).length) {
       setShowErrors(true)
       requestAnimationFrame(() => {
@@ -245,6 +283,25 @@ export const PublishModal: React.FC<PublishModalProps> = ({
             {fieldError('defects')}
           </fieldset>
 
+          {needsVerification && isPM && (
+            <fieldset className="space-y-2 border-0 p-0 m-0" disabled={busy || loading}>
+              <legend className="font-bold">Xác minh khiếm khuyết trước khi công bố</legend>
+              <p>Khiếm khuyết đang mở. PM cần kiểm tra ảnh và xác nhận khiếm khuyết dù đã nghiệm thu sửa chữa. Ảnh chọn ở đây chỉ dùng để xác minh.</p>
+              {!evidenceChoices.length && <p role="alert">Phản ánh đã chọn chưa có ảnh để xác minh.</p>}
+              {evidenceChoices.map(({ reportId, e }, i) => (
+                <RgCheckbox key={e.evidenceId} checked={proof.includes(e.evidenceId)}
+                  onCheckedChange={checked => setProof(ids => checked ? [...ids, e.evidenceId] : ids.filter(id => id !== e.evidenceId))}
+                  label={`${e.supplementId ? 'Ảnh bổ sung' : 'Ảnh gốc'} ${i + 1} · Phản ánh #${reportId.slice(0, 8).toUpperCase()}`}
+                />
+              ))}
+              <RgTextarea label="Lý do xác minh (nội bộ)" rows={2} maxLength={1000} value={reason} onValueChange={setReason} />
+              <ArcButton type="button" variant="secondary" size="sm" disabled={busy || !proof.length || !reason.trim() || !!error} onClick={verify}>
+                Xác nhận khiếm khuyết
+              </ArcButton>
+              {verificationError && <p role="alert" className="text-[var(--danger)]">{verificationError}</p>}
+              <button type="button" className="underline" onClick={() => { setVerificationError(''); setRefreshDefect(n => n + 1) }}>Đọc lại trạng thái</button>
+            </fieldset>
+          )}
           <fieldset className="space-y-2 border-0 p-0 m-0" disabled={busy || loading}>
             <legend className="font-bold text-[var(--foreground)]">Ảnh/bằng chứng được phép công bố (tùy chọn, chỉ của Report đã chọn)</legend>
             {!evidenceChoices.length && <p className="text-[var(--text-muted)]">Chưa có ảnh nào của Report đã chọn.</p>}
@@ -302,7 +359,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
             size="sm"
             loading={busy}
             onClick={confirm}
-            disabled={busy || loading || checking || !!acceptance?.error || !!error || (!noDefectBranch && !defects.some(d => d.id === linked))}
+            disabled={needsVerification || busy || loading || checking || !!acceptance?.error || !!error || (!noDefectBranch && !defects.some(d => d.id === linked))}
             className="gap-1.5"
           >
             <Icon name="send" size={16} />
